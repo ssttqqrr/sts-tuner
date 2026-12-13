@@ -53,7 +53,11 @@
                             <Button x:Name="LangDe" Content="DE" Tag="de" Style="{StaticResource GhostButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,8,0"/>
                             <Button x:Name="LangRu" Content="RU" Tag="ru" Style="{StaticResource GhostButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,0,0"/>
                         </StackPanel>
-                        <TextBlock x:Name="TxtVersionStrip" Grid.Column="1" Text="STS Tuner v1.1.1 · Backup runs first" FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock x:Name="TxtVersionStrip" Text="STS Tuner v1.1.1 · Backup runs first" FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="TxtUpdateBadge" Text="● update available" FontSize="11.5" FontWeight="SemiBold" Foreground="White" Margin="10,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+                            <Button x:Name="BtnCheckUpdates" Content="Check updates" Style="{StaticResource GhostButton}" Padding="10,4" FontSize="11.5" Margin="10,0,0,0" Click="CheckUpdates_Click"/>
+                        </StackPanel>
                     </Grid>
                     <Rectangle Grid.Row="0" VerticalAlignment="Bottom" Height="1" Fill="#262626"/>
 
@@ -688,6 +692,7 @@ Text="• Reflex: ON + BOOST if your FPS stays above refresh, otherwise just ON&
                                 <TextBlock Text="   ·   App render FPS: " Style="{StaticResource SmallMuted}"/>
                                 <TextBlock x:Name="TxtRenderFps" Text="—" Foreground="White" FontWeight="SemiBold"/>
                             </StackPanel>
+                            <CheckBox x:Name="TglAutoUpdate" Content="Check for updates automatically on startup" Style="{StaticResource ToggleSwitch}" Margin="0,12,0,0" Checked="AutoUpdate_ToggleChanged" Unchecked="AutoUpdate_ToggleChanged"/>
                         </StackPanel>
                     </Border>
 

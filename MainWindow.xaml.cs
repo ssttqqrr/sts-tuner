@@ -476,7 +476,15 @@ public partial class MainWindow : Window
     {
         public string Language { get; set; } = "en";
         public string LastPage { get; set; } = "Setup";
+        public bool AutoUpdateCheck { get; set; } = true;
     }
+
+    // Public version manifest (gist) — the private repo's releases can't be read
+    // unauthenticated, so the app checks this gist and opens the release page.
+    // API endpoint (not the raw URL — GitHub CDN caches revision-less raw gist URLs)
+    const string UpdateManifestUrl = "https://api.github.com/gists/09edb44376e6da7c97056ff91e143903";
+    bool _checkingUpdates;
+    bool _updateAvailable;
 
     AppSettings _settings = new();
     bool _settingsLoaded;
@@ -519,6 +527,85 @@ public partial class MainWindow : Window
     void RefreshVersionStrip()
     {
         TxtVersionStrip.Text = $"STS Tuner v{VersionShort()} · " + L("Backup runs first", "Backup läuft zuerst", "Сначала бэкап");
+    }
+
+    void AutoUpdate_ToggleChanged(object sender, RoutedEventArgs e)
+    {
+        _settings.AutoUpdateCheck = TglAutoUpdate.IsChecked == true;
+        SaveSettings();
+    }
+
+    void CheckUpdates_Click(object sender, RoutedEventArgs e)
+    {
+        _ = CheckForUpdates(manual: true);
+    }
+
+    async Task AutoCheckOnStartupAsync()
+    {
+        try
+        {
+            await Task.Delay(6000);
+            if (_settings.AutoUpdateCheck && !_busy) await CheckForUpdates(manual: false);
+        }
+        catch { }
+    }
+
+    async Task CheckForUpdates(bool manual)
+    {
+        if (_checkingUpdates) return;
+        _checkingUpdates = true;
+        try
+        {
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(8) };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("STS-Tuner-Updater");
+            var json = await http.GetStringAsync(UpdateManifestUrl);
+            using var doc = JsonDocument.Parse(json);
+            var manifestContent = doc.RootElement.GetProperty("files").GetProperty("sts-tuner-update.json").GetProperty("content").GetString();
+            using var manifest = JsonDocument.Parse(manifestContent!);
+            var latestStr = manifest.RootElement.GetProperty("version").GetString();
+            string? url = manifest.RootElement.TryGetProperty("url", out var u) ? u.GetString() : null;
+            var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            if (Version.TryParse(latestStr, out var latest) && current != null && latest > current)
+            {
+                _updateAvailable = true;
+                TxtUpdateBadge.Text = L("● update available", "● Update verfügbar", "● доступно обновление");
+                TxtUpdateBadge.Visibility = Visibility.Visible;
+                var res = MessageBox.Show(
+                    L($"Update available: v{latestStr}\n\nOpen the download page?",
+                      $"Update verfügbar: v{latestStr}\n\nDownload-Seite öffnen?",
+                      $"Доступно обновление: v{latestStr}\n\nОткрыть страницу загрузки?"),
+                    "STS Tuner", MessageBoxButton.YesNo, MessageBoxImage.Information);
+                if (res == MessageBoxResult.Yes && !string.IsNullOrWhiteSpace(url))
+                {
+                    try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                }
+            }
+            else
+            {
+                _updateAvailable = false;
+                TxtUpdateBadge.Visibility = Visibility.Collapsed;
+                if (manual)
+                {
+                    MessageBox.Show(
+                        L($"You're up to date (v{VersionShort()}).",
+                          $"Du bist auf dem neuesten Stand (v{VersionShort()}).",
+                          $"У тебя актуальная версия (v{VersionShort()})."),
+                        "STS Tuner", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            if (manual)
+            {
+                MessageBox.Show(
+                    L($"Update check failed ({ex.Message}). Check your internet connection and try again.",
+                      $"Update-Prüfung fehlgeschlagen ({ex.Message}). Prüfe deine Internetverbindung und versuche es erneut.",
+                      $"Проверка обновлений не удалась ({ex.Message}). Проверь подключение к интернету и попробуй снова."),
+                    "STS Tuner", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+        finally { _checkingUpdates = false; }
     }
 
     // ================= localization (EN / DE / RU) =================
@@ -765,6 +852,10 @@ public partial class MainWindow : Window
             "Noch nicht gemessen — starte ein Borderless-/Fenster-Spiel auf dem Hauptmonitor, dann messen.",
             "Пока не замерено — запусти игру в безрамочном/оконном режиме на главном мониторе, затем измерь.");
 
+        Add("Check updates", "Nach Updates suchen", "Проверить обновления");
+        Add("● update available", "● Update verfügbar", "● доступно обновление");
+        Add("Check for updates automatically on startup", "Beim Start automatisch nach Updates suchen", "Автоматически проверять обновления при запуске");
+
         Add("Your game plan", "Dein Spielplan", "Твой план по играм");
 
         // progress labels
@@ -887,6 +978,11 @@ public partial class MainWindow : Window
         if (_computer != null)
             TxtMonitorStatus.Text = L("● Live (updates every 1s)", "● Live (aktualisiert jede 1s)", "● Live (обновление каждую 1с)");
         RefreshVersionStrip();
+        if (_updateAvailable)
+        {
+            TxtUpdateBadge.Text = L("● update available", "● Update verfügbar", "● доступно обновление");
+            TxtUpdateBadge.Visibility = Visibility.Visible;
+        }
         if (PageSystem.Visibility == Visibility.Visible) UpdateSensors();
         if (_detected)
             TxtDetectStatus.Text = L("✅ Detected! Now just confirm your PSU below.", "✅ Erkannt! Bitte nur noch dein Netzteil unten bestätigen.", "✅ Обнаружено! Теперь подтверди блок питания ниже.");
@@ -929,6 +1025,7 @@ public partial class MainWindow : Window
         var startPage = _settings.LastPage is "Setup" or "Tweaks" or "Backups" or "Amd" or "Nv" or "System" or "Games"
             ? _settings.LastPage : "Setup";
         ShowPage(startPage);
+        _ = AutoCheckOnStartupAsync();
         TxtFooter.Text = "Profile loaded. Backups are stored in C:\\ProgramData\\STS Tuner\\Backups";
     }
 
@@ -955,6 +1052,7 @@ public partial class MainWindow : Window
         TglGameBar.IsChecked = GetInt("CU", @"Software\Microsoft\GameBar", "UseNexusForGameBarEnabled") == 0;
         TglBackgroundApps.IsChecked = GetInt("CU", @"Software\Microsoft\Windows\CurrentVersion\BackgroundAccessApplications", "GlobalUserModeAccessAllowed") == 0;
         TglFastStartup.IsChecked = GetInt("LM", @"SYSTEM\CurrentControlSet\Control\Session Manager\Power", "HiberbootEnabled") == 0;
+        TglAutoUpdate.IsChecked = _settings.AutoUpdateCheck;
         TglFso.IsChecked = GetInt("CU", @"System\GameConfigStore", "GameDVR_FSEBehaviorMode") == 2;
         var nagleFirst = GetNagleEntries().FirstOrDefault(e => e.Name == "TCPNoDelay");
         TglNagle.IsChecked = nagleFirst != null && GetInt(nagleFirst.Hive, nagleFirst.Path, nagleFirst.Name) == 1;
