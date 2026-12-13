@@ -16,6 +16,10 @@ Black-and-white animated GUI · PSU safety mode · AMD + NVIDIA guides · 32 gam
 
 </div>
 
+<p align="center">
+  <img src="docs/demo.gif" width="900" alt="STS Tuner demo — tour through Setup, Tweaks, Games, System, AMD Guide, Backups and language switching">
+</p>
+
 ---
 
 ## 📸 Screenshots

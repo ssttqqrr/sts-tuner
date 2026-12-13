@@ -53,7 +53,7 @@
                             <Button x:Name="LangDe" Content="DE" Tag="de" Style="{StaticResource GhostButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,8,0"/>
                             <Button x:Name="LangRu" Content="RU" Tag="ru" Style="{StaticResource GhostButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,0,0"/>
                         </StackPanel>
-                        <TextBlock Grid.Column="1" Text="STS Tuner v1.0 · Backup runs first" FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="TxtVersionStrip" Grid.Column="1" Text="STS Tuner v1.1.1 · Backup runs first" FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
                     </Grid>
                     <Rectangle Grid.Row="0" VerticalAlignment="Bottom" Height="1" Fill="#262626"/>
 
@@ -538,7 +538,7 @@
                                 <Button x:Name="SelAllBtn" Content="☑ Select all" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="SelectAllBackups_Click"/>
                                 <Button x:Name="DeleteSelectedBtn" Content="🗑 Delete selected" Style="{StaticResource PrimaryButton}" Padding="16,10" Margin="12,0,0,0" Click="DeleteSelected_Click" IsEnabled="False"/>
                             </StackPanel>
-                            <TextBlock Text="Emergency Undo exports a standalone script + registry pack to your Desktop — it works even if this app won't open. Snapshots live in C:\ProgramData\STS Tuner\Backups and are settings snapshots (plus a real Windows restore point is made before every Apply)." Style="{StaticResource SmallMuted}" Margin="0,12,0,0"/>
+                            <TextBlock Text="Emergency Undo exports a standalone script + registry pack to your Desktop — it works even if this app won't open. Snapshots live in C:\ProgramData\STS Tuner\Backups and are settings snapshots (plus a real Windows restore point is made before every Apply). Only the newest 10 snapshots are kept automatically — the Original Baseline is always kept." Style="{StaticResource SmallMuted}" Margin="0,12,0,0"/>
                         </StackPanel>
                     </Border>
 

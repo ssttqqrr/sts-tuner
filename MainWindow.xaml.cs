@@ -1,4 +1,4 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -471,6 +471,56 @@ public partial class MainWindow : Window
         catch { }
     }
 
+    // ================= settings persistence (language + last page) =================
+    sealed class AppSettings
+    {
+        public string Language { get; set; } = "en";
+        public string LastPage { get; set; } = "Setup";
+    }
+
+    AppSettings _settings = new();
+    bool _settingsLoaded;
+
+    string SettingsPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),
+        "STS Tuner", "settings.json");
+
+    void LoadSettings()
+    {
+        try
+        {
+            if (File.Exists(SettingsPath))
+            {
+                var s = JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(SettingsPath));
+                if (s != null) _settings = s;
+            }
+        }
+        catch { }
+        _settingsLoaded = true;
+    }
+
+    void SaveSettings()
+    {
+        if (!_settingsLoaded) return;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
+            File.WriteAllText(SettingsPath, JsonSerializer.Serialize(_settings));
+        }
+        catch { }
+    }
+
+    static string VersionShort()
+    {
+        var v = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        return v == null ? "1.1.1" : $"{v.Major}.{v.Minor}.{v.Build}";
+    }
+
+    void RefreshVersionStrip()
+    {
+        TxtVersionStrip.Text = $"STS Tuner v{VersionShort()} · " + L("Backup runs first", "Backup läuft zuerst", "Сначала бэкап");
+    }
+
     // ================= localization (EN / DE / RU) =================
     string _lang = "en";
     bool _detected;
@@ -628,9 +678,9 @@ public partial class MainWindow : Window
         Add("🛡  Create snapshot now", "🛡  Jetzt Snapshot erstellen", "🛡  Создать снимок сейчас");
         Add("⟳  Refresh list", "⟳  Liste aktualisieren", "⟳  Обновить список");
         Add("⤓  Export Emergency Undo", "⤓  Notfall-Undo exportieren", "⤓  Экспорт экстренного отката");
-        Add("Emergency Undo exports a standalone script + registry pack to your Desktop — it works even if this app won't open. Snapshots live in C:\\ProgramData\\STS Tuner\\Backups and are settings snapshots (plus a real Windows restore point is made before every Apply).",
-            "Notfall-Undo exportiert ein eigenständiges Skript + Registry-Pack auf deinen Desktop — funktioniert auch, wenn diese App nicht öffnet. Snapshots liegen in C:\\ProgramData\\STS Tuner\\Backups (dazu kommt vor jedem Anwenden ein echter Windows-Wiederherstellungspunkt).",
-            "Экстренный откат экспортирует отдельный скрипт + пакет реестра на рабочий стол — работает, даже если приложение не откроется. Снимки лежат в C:\\ProgramData\\STS Tuner\\Backups (плюс перед каждым применением создаётся настоящая точка восстановления Windows).");
+        Add("Emergency Undo exports a standalone script + registry pack to your Desktop — it works even if this app won't open. Snapshots live in C:\\ProgramData\\STS Tuner\\Backups and are settings snapshots (plus a real Windows restore point is made before every Apply). Only the newest 10 snapshots are kept automatically — the Original Baseline is always kept.",
+            "Notfall-Undo exportiert ein eigenständiges Skript + Registry-Pack auf deinen Desktop — funktioniert auch, wenn diese App nicht öffnet. Snapshots liegen in C:\\ProgramData\\STS Tuner\\Backups (dazu kommt vor jedem Anwenden ein echter Windows-Wiederherstellungspunkt). Es werden automatisch nur die neuesten 10 Snapshots behalten — die Original-Baseline bleibt immer erhalten.",
+            "Экстренный откат экспортирует отдельный скрипт + пакет реестра на рабочий стол — работает, даже если приложение не откроется. Снимки лежат в C:\\ProgramData\\STS Tuner\\Backups (плюс перед каждым применением создаётся настоящая точка восстановления Windows). Автоматически хранятся только 10 новейших снимков — оригинальный baseline сохраняется всегда.");
 
         Add("AMD Adrenalin Guide", "AMD Adrenalin Anleitung", "Гид по AMD Adrenalin");
         Add("Driver settings can't be automated safely, so this page walks you through them. Takes about 3 minutes, once.",
@@ -710,6 +760,11 @@ public partial class MainWindow : Window
         Add("☑ Deselect all", "☑ Auswahl aufheben", "☑ Снять выбор");
         Add("🗑 Delete selected", "🗑 Ausgewählte löschen", "🗑 Удалить выбранное");
 
+        Add("▶ Measure screen FPS (10s)", "▶ Bildschirm-FPS messen (10s)", "▶ Измерить FPS экрана (10с)");
+        Add("Not measured yet — start a borderless/windowed game on the main monitor, then measure.",
+            "Noch nicht gemessen — starte ein Borderless-/Fenster-Spiel auf dem Hauptmonitor, dann messen.",
+            "Пока не замерено — запусти игру в безрамочном/оконном режиме на главном мониторе, затем измерь.");
+
         Add("Your game plan", "Dein Spielplan", "Твой план по играм");
 
         // progress labels
@@ -775,6 +830,8 @@ public partial class MainWindow : Window
     void ApplyLanguage(string lang)
     {
         _lang = lang;
+        _settings.Language = lang;
+        SaveSettings();
         if (!_staticCaptured)
         {
             CaptureStaticTexts(this);
@@ -829,6 +886,7 @@ public partial class MainWindow : Window
         RenderUpgradeTips();
         if (_computer != null)
             TxtMonitorStatus.Text = L("● Live (updates every 1s)", "● Live (aktualisiert jede 1s)", "● Live (обновление каждую 1с)");
+        RefreshVersionStrip();
         if (PageSystem.Visibility == Visibility.Visible) UpdateSensors();
         if (_detected)
             TxtDetectStatus.Text = L("✅ Detected! Now just confirm your PSU below.", "✅ Erkannt! Bitte nur noch dein Netzteil unten bestätigen.", "✅ Обнаружено! Теперь подтверди блок питания ниже.");
@@ -843,6 +901,9 @@ public partial class MainWindow : Window
     {
         CaptureStaticTexts(this);
         _staticCaptured = true;
+        LoadSettings();
+        RefreshVersionStrip();
+        if (_settings.Language is "de" or "ru") ApplyLanguage(_settings.Language);
 
         // fallbacks in case detection fails
         SetComboText(CpuCombo, "AMD Ryzen 7 5700X");
@@ -865,7 +926,9 @@ public partial class MainWindow : Window
         RefreshStatus();
         UpdateEstimator();
         RenderBackups();
-        ShowPage("Setup");
+        var startPage = _settings.LastPage is "Setup" or "Tweaks" or "Backups" or "Amd" or "Nv" or "System" or "Games"
+            ? _settings.LastPage : "Setup";
+        ShowPage(startPage);
         TxtFooter.Text = "Profile loaded. Backups are stored in C:\\ProgramData\\STS Tuner\\Backups";
     }
 
@@ -947,6 +1010,9 @@ public partial class MainWindow : Window
         if (tag == "Nv") PageNv.ScrollToTop();
         if (tag == "System") { PageSystem.ScrollToTop(); UpdateSensors(); RenderUpgradeTips(); }
         if (tag == "Setup") PageSetup.ScrollToTop();
+
+        _settings.LastPage = tag;
+        SaveSettings();
     }
 
     // ================= logging / busy =================
@@ -1928,6 +1994,17 @@ public partial class MainWindow : Window
                 Directory.Move(tmpDir, finalDir);
                 progress?.Invoke(pEnd, "Backup done ✓");
             });
+            // Retention: keep newest 10 snapshots; Original Baseline is always kept.
+            try
+            {
+                var snaps = ListBackups().Where(b => b.Data.Kind != "Baseline").OrderByDescending(b => b.Data.Created).ToList();
+                foreach (var old in snaps.Skip(10))
+                {
+                    try { Directory.Delete(old.Dir, true); Log($"Pruned old backup (keeping newest 10): {Path.GetFileName(old.Dir)}"); } catch { }
+                }
+            }
+            catch { }
+
             Log($"Backup created: {kind} — {label}");
             return finalDir;
         }
