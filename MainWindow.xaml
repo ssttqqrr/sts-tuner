@@ -1,0 +1,662 @@
+﻿<Window x:Class="FPS160Tuner.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="STS Tuner" Width="1320" Height="800" MinWidth="1280" MinHeight="640"
+        Background="#0B0B10" FontFamily="{StaticResource BodyFont}" Foreground="White" Loaded="Window_Loaded">
+
+    <!-- Animated background: drifting red glow orbs over a dark gradient -->
+    <Grid>
+        <Border>
+            <Border.Background>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#07070C" Offset="0"/>
+                    <GradientStop Color="#111111" Offset="0.45"/>
+                    <GradientStop Color="#090710" Offset="1"/>
+                </LinearGradientBrush>
+            </Border.Background>
+        </Border>
+        <Canvas x:Name="BgCanvas" ClipToBounds="True" IsHitTestVisible="False">
+            <Canvas.Triggers>
+                <EventTrigger RoutedEvent="Loaded">
+                    <BeginStoryboard Storyboard="{StaticResource OrbDrift1}"/>
+                    <BeginStoryboard Storyboard="{StaticResource OrbDrift2}"/>
+                    <BeginStoryboard Storyboard="{StaticResource OrbDrift3}"/>
+                </EventTrigger>
+            </Canvas.Triggers>
+            <Ellipse x:Name="Orb1" Canvas.Left="-140" Canvas.Top="-120" Width="460" Height="460" Fill="{StaticResource OrbRed}" Opacity="0.38"/>
+            <Ellipse x:Name="Orb2" Canvas.Left="850" Canvas.Top="480" Width="540" Height="540" Fill="{StaticResource OrbRed}" Opacity="0.3"/>
+            <Ellipse x:Name="Orb3" Canvas.Left="420" Canvas.Top="-160" Width="220" Height="220" Fill="{StaticResource OrbRed}" Opacity="0.28"/>
+        </Canvas>
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="104"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- ============ HEADER ============ -->
+            <Border Grid.Row="0" Background="#FF0A0A0A" BorderBrush="#404040" BorderThickness="0,0,0,1" Padding="22,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="36"/>
+                        <RowDefinition Height="68"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- utility strip: language buttons top-left -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="LangEn" Content="EN" Tag="en" Style="{StaticResource PrimaryButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,8,0"/>
+                            <Button x:Name="LangDe" Content="DE" Tag="de" Style="{StaticResource GhostButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,8,0"/>
+                            <Button x:Name="LangRu" Content="RU" Tag="ru" Style="{StaticResource GhostButton}" Click="Lang_Click" Padding="16,6" FontSize="13" Margin="0,0,0,0"/>
+                        </StackPanel>
+                        <TextBlock Grid.Column="1" Text="STS Tuner v1.0 · Backup runs first" FontSize="11.5" Foreground="{StaticResource Muted}" VerticalAlignment="Center"/>
+                    </Grid>
+                    <Rectangle Grid.Row="0" VerticalAlignment="Bottom" Height="1" Fill="#262626"/>
+
+                    <Grid Grid.Row="1">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border Width="48" Height="48" CornerRadius="14" Background="{StaticResource RedGradient}" Effect="{StaticResource RedGlow}">
+                            <TextBlock Text="STS" FontSize="16" FontWeight="Bold" Foreground="#0A0A0A" HorizontalAlignment="Center" VerticalAlignment="Center" FontFamily="{StaticResource DisplayFont}"/>
+                        </Border>
+                        <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource DisplayFont}" FontSize="20" FontWeight="Bold" Foreground="White" Effect="{StaticResource RedGlowSoft}"><Run Text="STS "/><Run Text="TUNER" Foreground="#A3A3A3"/></TextBlock>
+                            <TextBlock Text="Low settings · High FPS · PSU-safe" FontSize="11.5" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <Button x:Name="NavSetup" Tag="Setup" Content="⚙ Setup" Style="{StaticResource NavButton}" Click="Nav_Click" Margin="8,0"/>
+                        <Button x:Name="NavTweaks" Tag="Tweaks" Content="⚡ Tweaks" Style="{StaticResource NavButton}" Click="Nav_Click" Margin="8,0"/>
+                        <Button x:Name="NavGames" Tag="Games" Content="🎮 Games" Style="{StaticResource NavButton}" Click="Nav_Click" Margin="8,0"/>
+                        <Button x:Name="NavAmd" Tag="Amd" Content="🔴 AMD Guide" Style="{StaticResource NavButton}" Click="Nav_Click" Margin="8,0"/>
+                        <Button x:Name="NavNv" Tag="Nv" Content="🟢 NVIDIA Guide" Style="{StaticResource NavButton}" Click="Nav_Click" Margin="8,0"/>
+                        <Button x:Name="NavBackups" Tag="Backups" Content="🛡 Backups" Style="{StaticResource NavButton}" Click="Nav_Click" Margin="8,0"/>
+                    </StackPanel>
+
+                    <Border Grid.Column="2" Background="#1A1A1A" BorderBrush="#404040" BorderThickness="1" CornerRadius="12" Padding="14,8" VerticalAlignment="Center" Margin="16,0,0,0" Effect="{StaticResource RedGlowSoft}">
+                        <StackPanel>
+                            <TextBlock x:Name="SideSafetyText" Text="PSU Safety: checking…" FontSize="12.5" FontWeight="SemiBold" Foreground="White"/>
+                            <TextBlock x:Name="SidePowerText" Text="" FontSize="11" Foreground="{StaticResource Muted}"/>
+                        </StackPanel>
+                    </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+            <Rectangle Grid.Row="0" Height="2" VerticalAlignment="Bottom" Opacity="0.85">
+                <Rectangle.Fill>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <GradientStop Color="#00FFFFFF" Offset="0"/>
+                        <GradientStop Color="#FFFFFF" Offset="0.5"/>
+                        <GradientStop Color="#00FFFFFF" Offset="1"/>
+                    </LinearGradientBrush>
+                </Rectangle.Fill>
+            </Rectangle>
+
+            <!-- ============ CONTENT ============ -->
+            <Grid Grid.Row="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="30"/>
+            </Grid.RowDefinitions>
+
+            <!-- ===== PAGE: SETUP ===== -->
+            <ScrollViewer x:Name="PageSetup" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,24,28,24">
+                    <TextBlock Text="Build your profile" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Tell the app your hardware and games once. Recommendations, FPS caps and safety limits then adapt to your PC. 160+ FPS at low settings — without cooking a weak PSU." Style="{StaticResource PageSub}" MaxWidth="760"/>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Your PC, automatically" Style="{StaticResource SectionHead}"/>
+                                <Border Background="#262626" BorderBrush="#FFFFFF" BorderThickness="1" CornerRadius="10" Padding="8,3" Margin="12,0,0,0" VerticalAlignment="Center">
+                                    <TextBlock Text="RECOMMENDED" FontSize="10.5" FontWeight="Bold" Foreground="{StaticResource RedHot}"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="One click reads your CPU, GPU, RAM and monitor — then you only need to set your PSU (the app can't see it)." Style="{StaticResource SmallMuted}" Margin="0,0,0,12"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="DetectBtn" Content="🔍  Detect my PC" Style="{StaticResource PrimaryButton}" Click="Detect_Click"/>
+                                <TextBlock x:Name="TxtDetectStatus" Text="Not detected yet" Foreground="{StaticResource Muted}" FontSize="13" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Hardware" Style="{StaticResource SectionHead}"/>
+                            <TextBlock Text="Or pick manually below. Don't see your exact part? Type it — the app estimates from what you type." Style="{StaticResource SmallMuted}" Margin="0,0,0,16"/>
+                            <UniformGrid Columns="2" >
+                                <StackPanel Margin="0,0,14,14">
+                                    <TextBlock Text="PROCESSOR (CPU)" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="CpuCombo" Style="{StaticResource Combo}" SelectionChanged="Hardware_Changed" LostFocus="Hardware_Changed">
+                                        <ComboBoxItem>AMD Ryzen 3 3100 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 2600 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 3600 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 3600X (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 5500 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 5600G (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 5600</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 5600X</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 7500F (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 7600 (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 7600X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 5 9600X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 2700X (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 5700G (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 5700 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 5700X</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 5800 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 5800X</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 5800X3D</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 7700 (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 7700X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 7800X3D (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 9700X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 7 9800X3D (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 9 5900X (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 9 5950X (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 9 7900X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 9 7950X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 9 9900X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>AMD Ryzen 9 9950X (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i3-9100F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i3-10100F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i3-12100F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i3-13100F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-9400F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-9600K (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-10400F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-10600K (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-11400F (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-11600K (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-12400F</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-12400 (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-12600K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-13400F</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-13400</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-13600K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-14400F (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i5-14600K (DDR5)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-9700K (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-12700F</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-12700K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-13700F</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-13700K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-14700F</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i7-14700K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i9-9900K (DDR4)</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i9-12900K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i9-13900F</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i9-13900K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i9-14900K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core i9-14900KS</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core Ultra 5 245K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core Ultra 7 265K</ComboBoxItem>
+                                        <ComboBoxItem>Intel Core Ultra 9 285K</ComboBoxItem>
+                                    
+                                    
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="14,0,0,14">
+                                    <TextBlock Text="GRAPHICS CARD (GPU)" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="GpuCombo" Style="{StaticResource Combo}" SelectionChanged="Hardware_Changed" LostFocus="Hardware_Changed">
+                                        <ComboBoxItem>AMD Radeon RX 580 8GB</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 5500 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX Vega 56</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 5600 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 5700</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX Vega 64</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 5700 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 6600</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 6650 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7600</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 6700 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 6750 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7600 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 6800</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7700 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 6800 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7800 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7900 GRE</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7900 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 9070</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 9070 XT</ComboBoxItem>
+                                        <ComboBoxItem>AMD Radeon RX 7900 XTX</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1650</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1650 Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1060 6GB</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3050</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1660 Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1660 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2060</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1070</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2060 Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1070 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2070</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1080</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2070 Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2080</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA GTX 1080 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2080 Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3060</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4060</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3070</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 5060</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3060 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3070 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 2080 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4060 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 5060 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3080</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4070</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4070 Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 5070</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4070 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4070 Ti Super</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 5070 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 3080 Ti</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4080</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 5080</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 4090</ComboBoxItem>
+                                        <ComboBoxItem>NVIDIA RTX 5090</ComboBoxItem>
+                                        <ComboBoxItem>Intel Arc B580</ComboBoxItem>
+                                        <ComboBoxItem>Intel Arc A750</ComboBoxItem>
+                                        <ComboBoxItem>Intel Arc A770</ComboBoxItem>
+                                    
+                                    
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="0,0,14,0">
+                                    <TextBlock Text="MEMORY (RAM)" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="RamCombo" Style="{StaticResource Combo}" SelectionChanged="Hardware_Changed" LostFocus="Hardware_Changed">
+                                        <ComboBoxItem>16GB DDR4-2666 (slow / no XMP)</ComboBoxItem>
+                                        <ComboBoxItem>16GB DDR4-3200</ComboBoxItem>
+                                        <ComboBoxItem>16GB DDR4-3600</ComboBoxItem>
+                                        <ComboBoxItem>32GB DDR4-3200</ComboBoxItem>
+                                        <ComboBoxItem>32GB DDR4-3600</ComboBoxItem>
+                                        <ComboBoxItem>64GB DDR4-3600</ComboBoxItem>
+                                        <ComboBoxItem>16GB DDR5-5200</ComboBoxItem>
+                                        <ComboBoxItem>32GB DDR5-5200</ComboBoxItem>
+                                        <ComboBoxItem>16GB DDR5-6000</ComboBoxItem>
+                                        <ComboBoxItem>32GB DDR5-6000</ComboBoxItem>
+                                        <ComboBoxItem>64GB DDR5-6000</ComboBoxItem>
+                                    
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Margin="14,0,0,0">
+                                    <TextBlock Text="MONITOR" Style="{StaticResource FieldLabel}"/>
+                                    <ComboBox x:Name="MonitorCombo" Style="{StaticResource Combo}" SelectionChanged="Hardware_Changed" LostFocus="Hardware_Changed">
+                                        <ComboBoxItem>1920x1080 60Hz</ComboBoxItem>
+                                        <ComboBoxItem>1920x1080 75Hz</ComboBoxItem>
+                                        <ComboBoxItem>1920x1080 144Hz</ComboBoxItem>
+                                        <ComboBoxItem>1920x1080 165Hz</ComboBoxItem>
+                                        <ComboBoxItem>1920x1080 180Hz</ComboBoxItem>
+                                        <ComboBoxItem>1920x1080 240Hz</ComboBoxItem>
+                                        <ComboBoxItem>1920x1080 360Hz</ComboBoxItem>
+                                        <ComboBoxItem>2560x1440 144Hz</ComboBoxItem>
+                                        <ComboBoxItem>2560x1440 165Hz</ComboBoxItem>
+                                        <ComboBoxItem>2560x1440 180Hz</ComboBoxItem>
+                                        <ComboBoxItem>2560x1440 240Hz</ComboBoxItem>
+                                        <ComboBoxItem>2560x1440 360Hz</ComboBoxItem>
+                                        <ComboBoxItem>3440x1440 144Hz (Ultrawide)</ComboBoxItem>
+                                        <ComboBoxItem>3440x1440 165Hz (Ultrawide)</ComboBoxItem>
+                                        <ComboBoxItem>3440x1440 240Hz (Ultrawide)</ComboBoxItem>
+                                        <ComboBoxItem>3840x2160 60Hz</ComboBoxItem>
+                                        <ComboBoxItem>3840x2160 120Hz</ComboBoxItem>
+                                        <ComboBoxItem>3840x2160 144Hz</ComboBoxItem>
+                                        <ComboBoxItem>3840x2160 165Hz</ComboBoxItem>
+                                        <ComboBoxItem>3840x2160 240Hz</ComboBoxItem>
+                                        <ComboBoxItem>5120x1440 240Hz (Super Ultrawide)</ComboBoxItem>
+                                    
+                                    
+                                    </ComboBox>
+                                </StackPanel>
+                            </UniformGrid>
+                            <StackPanel Margin="0,10,0,0">
+                                <TextBlock Text="POWER SUPPLY (PSU) — be honest, this sets your safety limits" Style="{StaticResource FieldLabel}"/>
+                                <ComboBox x:Name="PsuCombo" Style="{StaticResource Combo}" SelectionChanged="Hardware_Changed" LostFocus="Hardware_Changed" HorizontalAlignment="Left" Width="470">
+                                        <ComboBoxItem>450W — Unknown / Bronze</ComboBoxItem>
+                                        <ComboBoxItem>500W — Unknown / Bronze</ComboBoxItem>
+                                        <ComboBoxItem>550W — Unknown / Bronze</ComboBoxItem>
+                                        <ComboBoxItem>600W — Unknown / Bronze</ComboBoxItem>
+                                        <ComboBoxItem>750W — Bronze (known brand)</ComboBoxItem>
+                                        <ComboBoxItem>550W — Known brand (Gold)</ComboBoxItem>
+                                        <ComboBoxItem>650W — Known brand (Gold)</ComboBoxItem>
+                                        <ComboBoxItem>750W — Known brand (Gold)</ComboBoxItem>
+                                        <ComboBoxItem>850W — Known brand (Gold)</ComboBoxItem>
+                                        <ComboBoxItem>1000W+ — Known brand (Gold)</ComboBoxItem>
+                                        <ComboBoxItem>1200W+ — Known brand (Gold)</ComboBoxItem>
+                                        <ComboBoxItem>Unknown — not sure</ComboBoxItem>
+                                    
+                                </ComboBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border x:Name="PowerCard" Style="{StaticResource Card}" BorderBrush="#404040">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="⚡ Power estimate" Style="{StaticResource SectionHead}"/>
+                                <TextBlock x:Name="TxtPowerEstimate" Text="—" FontSize="15" FontWeight="Bold" Foreground="{StaticResource RedHot}" Margin="14,2,0,0"/>
+                            </StackPanel>
+                            <ProgressBar x:Name="PowerBar" Height="12" Maximum="1000" Margin="0,12,0,10" Foreground="{StaticResource RedPrimary}" Background="#1E1E28"/>
+                            <TextBlock x:Name="TxtSafetyNote" Text="Pick a PSU above to see if your combo is comfortably powered." Style="{StaticResource SmallMuted}"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Your games" Style="{StaticResource SectionHead}"/>
+                                <TextBlock x:Name="TxtGamesCount" Text="" FontSize="13" Foreground="{StaticResource RedHot}" FontWeight="SemiBold" Margin="12,3,0,0"/>
+                            </StackPanel>
+                            <TextBlock Text="Tap every game you play. Your Games page will then show the exact low-settings preset + FPS cap for each one." Style="{StaticResource SmallMuted}" Margin="0,0,0,14"/>
+                            <StackPanel x:Name="GamesGrid"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Content="Continue to Tweaks  →" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Tag="Tweaks" Click="Nav_Click"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== PAGE: TWEAKS ===== -->
+            <ScrollViewer x:Name="PageTweaks" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,24,28,24">
+                    <TextBlock Text="Tweaks &amp; Apply" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Pick a preset (or fine-tune the switches), then hit Apply. A restore point + full backup are created in the background first — every time." Style="{StaticResource PageSub}" MaxWidth="760"/>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Preset" Style="{StaticResource SectionHead}"/>
+                            <TextBlock Text="Balanced is the sweet spot for 160+ FPS and is what this PC was tuned with." Style="{StaticResource SmallMuted}" Margin="0,0,0,14"/>
+                            <UniformGrid Columns="3">
+                                <RadioButton x:Name="PresetSafe" GroupName="Preset" Style="{StaticResource PickRadio}" Margin="0,0,10,0" Checked="Preset_Checked">
+                                    <StackPanel>
+                                        <TextBlock Text="🛡  Safe" FontSize="16" FontWeight="Bold"/>
+                                        <TextBlock Text="Power plan, Game Mode, visuals, mouse &amp; startup only." Style="{StaticResource SmallMuted}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="PresetBalanced" GroupName="Preset" Style="{StaticResource PickRadio}" Margin="0,0,10,0" Checked="Preset_Checked">
+                                    <StackPanel>
+                                        <TextBlock Text="⚡  Balanced" FontSize="16" FontWeight="Bold"/>
+                                        <TextBlock Text="Safe + HAGS, MMCSS priority, services &amp; telemetry. Recommended." Style="{StaticResource SmallMuted}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="PresetExtreme" GroupName="Preset" Style="{StaticResource PickRadio}" Checked="Preset_Checked">
+                                    <StackPanel>
+                                        <TextBlock Text="🔥  Extreme" FontSize="16" FontWeight="Bold"/>
+                                        <TextBlock Text="Balanced + SysMain fully disabled. Needs a strong PSU." Style="{StaticResource SmallMuted}" Margin="0,4,0,0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                            </UniformGrid>
+                            <TextBlock x:Name="ExtremeNote" Text="" FontSize="12.5" Foreground="#E5E5E5" TextWrapping="Wrap" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Current status on this PC" Style="{StaticResource SectionHead}"/>
+                            <TextBlock Text="Live-read from Windows right now — green means the tweak is active." Style="{StaticResource SmallMuted}" Margin="0,0,0,12"/>
+                            <WrapPanel>
+                                <Border x:Name="PillPower" Style="{StaticResource Pill}"><TextBlock x:Name="PillPowerText" Text="Power: …"/></Border>
+                                <Border x:Name="PillHags" Style="{StaticResource Pill}"><TextBlock x:Name="PillHagsText" Text="HAGS: …"/></Border>
+                                <Border x:Name="PillGameMode" Style="{StaticResource Pill}"><TextBlock x:Name="PillGameModeText" Text="Game Mode: …"/></Border>
+                                <Border x:Name="PillMmcss" Style="{StaticResource Pill}"><TextBlock x:Name="PillMmcssText" Text="Game priority: …"/></Border>
+                                <Border x:Name="PillVisual" Style="{StaticResource Pill}"><TextBlock x:Name="PillVisualText" Text="Visual effects: …"/></Border>
+                                <Border x:Name="PillSysMain" Style="{StaticResource Pill}"><TextBlock x:Name="PillSysMainText" Text="SysMain: …"/></Border>
+                                <Border x:Name="PillStartup" Style="{StaticResource Pill}"><TextBlock x:Name="PillStartupText" Text="Steam autostart: …"/></Border>
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Windows tweaks" Style="{StaticResource SectionHead}"/>
+                            <TextBlock Text="Everything here is reversible from the Backups page." Style="{StaticResource SmallMuted}" Margin="0,0,0,14"/>
+                            <StackPanel>
+                                <CheckBox x:Name="TglPower" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Ultimate Performance power plan" FontWeight="SemiBold"/><TextBlock Text="100% min CPU state, no core parking, no PCIe/USB power saving while gaming." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglHags" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Hardware-accelerated GPU scheduling (HAGS)" FontWeight="SemiBold"/><TextBlock Text="Lower GPU latency. Takes effect after the reboot the app will offer you." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglGameMode" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Game Mode ON, background capture (Game DVR) OFF" FontWeight="SemiBold"/><TextBlock Text="Stops Windows recording your gameplay in the background and eating GPU." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglMmcss" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Game priority + network throttling OFF" FontWeight="SemiBold"/><TextBlock Text="Tells Windows your game comes first for CPU/GPU scheduling. Classic FPS tweak." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglLatency" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Latency pack" FontWeight="SemiBold"/><TextBlock Text="Power throttling OFF + higher timer resolution requests = steadier frametimes." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglVisual" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Visual effects → Best performance" FontWeight="SemiBold"/><TextBlock Text="Transparency and animations off. Frees a little CPU/GPU for your game." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglMouse" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Mouse acceleration OFF (raw 1:1 aim)" FontWeight="SemiBold"/><TextBlock Text="Enhance pointer precision off — your hand movement always matches the crosshair." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglServices" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Background services trim" FontWeight="SemiBold"/><TextBlock Text="SysMain → Manual (stops disk spikes on SSDs), telemetry push service → Disabled." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglTelemetry" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Privacy &amp; bloat trim" FontWeight="SemiBold"/><TextBlock Text="Telemetry to minimum, ad ID off, suggested-app installs off, Copilot policy off, activity feed off." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglWidgets" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Hide Widgets button (weather/news)" FontWeight="SemiBold"/><TextBlock Text="The taskbar Widgets feed keeps reloading in the background. Some Windows builds block this toggle — the app will tell you if so." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglGameBar" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Xbox Game Bar overlay OFF" FontWeight="SemiBold"/><TextBlock Text="Disables the Win+G overlay hook that can add input lag. You lose Game Bar recording shortcuts (use Medal/OBS instead)." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglBackgroundApps" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Background apps OFF (global)" FontWeight="SemiBold"/><TextBlock Text="Stops Store apps from waking up behind your game. Per-app exceptions still work in Settings." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglFastStartup" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Fast Startup OFF (cleaner boots)" FontWeight="SemiBold"/><TextBlock Text="Windows then cold-boots drivers every restart — fewer phantom GPU/audio issues after updates. Boot takes a few seconds longer." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <TextBlock Text="More common tweaks (optional)" Style="{StaticResource SectionHead}" Margin="0,8,0,10"/>
+                                <CheckBox x:Name="TglFso" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Disable Fullscreen Optimizations (global)" FontWeight="SemiBold"/><TextBlock Text="Forces legacy fullscreen for all games. Usually better per-game (right-click exe → Compatibility) — global can hurt alt-tab/multi-monitor setups." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglNagle" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Disable Nagle's algorithm (network)" FontWeight="SemiBold"/><TextBlock Text="Sets TcpAckFrequency/TCPNoDelay=1 on your adapters. Fringe tweak — can raise packet rate/CPU on some systems. Off by default." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglSearchIndex" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,14">
+                                    <StackPanel><TextBlock Text="Windows Search indexing → Manual" FontWeight="SemiBold"/><TextBlock Text="Stops background indexing spikes while gaming. Windows Search still works, it just indexes on demand more slowly." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                                <CheckBox x:Name="TglMpo" Style="{StaticResource ToggleSwitch}">
+                                    <StackPanel><TextBlock Text="MPO fix (OverlayTestMode=0)" FontWeight="SemiBold"/><TextBlock Text="Disables Multiplane Overlay — a common fix for alt-tab stutter/flicker on NVIDIA/AMD. Can affect video playback on some systems." Style="{StaticResource SmallMuted}" Width="640"/></StackPanel>
+                                </CheckBox>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Startup apps to disable" Style="{StaticResource SectionHead}"/>
+                            <TextBlock Text="These launchers eat RAM/CPU in the background. Turn off auto-start — launch them yourself when you play. Your mouse software (LGHUB) and AMD mic (Noise Suppression) are intentionally NOT in this list." Style="{StaticResource SmallMuted}" Margin="0,0,0,14"/>
+                            <UniformGrid Columns="3">
+                                <CheckBox x:Name="StSteam" Content="Steam" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StDiscord" Content="Discord" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StRiot" Content="Riot Client" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StEpic" Content="Epic Games" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StBattle" Content="Battle.net" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StSpotify" Content="Spotify" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StBlitz" Content="Blitz" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StRoblox" Content="Roblox" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                                <CheckBox x:Name="StNzxt" Content="NZXT CAM" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,12"/>
+                            </UniformGrid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" BorderBrush="#404040">
+                        <StackPanel>
+                            <TextBlock Text="Apply (backup runs first — always)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock Text="Optional label for this backup, e.g. “Before Fortnite tweaks”:" Style="{StaticResource SmallMuted}" Margin="0,4,0,8"/>
+                            <TextBox x:Name="TxtBackupLabel" Height="38" FontSize="14" Padding="10,8" Background="#101018" Foreground="White" BorderBrush="#333344" Margin="0,0,0,16"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Button x:Name="ApplyBtn" Content="⚡  APPLY TWEAKS" Style="{StaticResource PrimaryButton}" Click="Apply_Click"/>
+                                <Button x:Name="UndoBtn" Content="↩  Undo to Original" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="Undo_Click"/>
+                                <Button Content="Open Backups →" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Tag="Backups" Click="Nav_Click"/>
+                            </StackPanel>
+                            <StackPanel x:Name="ApplyProgressPanel" Visibility="Collapsed" Margin="0,16,0,0">
+                                <ProgressBar x:Name="ApplyProgress" Height="14" Minimum="0" Maximum="100" Value="0" Foreground="White" Background="#1E1E28"/>
+                                <TextBlock x:Name="ApplyProgressText" FontSize="12.5" Foreground="{StaticResource Muted}" Margin="0,6,0,0" Text="Working…"/>
+                            </StackPanel>
+                            <TextBox x:Name="LogBox" IsReadOnly="True" Height="150" Margin="0,16,0,0" FontFamily="Consolas" FontSize="12" Background="#0A0A0F" Foreground="#B9F5CF" BorderBrush="#262633" Padding="10" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== PAGE: BACKUPS ===== -->
+            <ScrollViewer x:Name="PageBackups" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,24,28,24">
+                    <TextBlock Text="Backups &amp; Restore" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="If anything ever feels wrong, restore a backup here and you're back in one click. The Original Baseline was captured before the app ever changed anything on this PC." Style="{StaticResource PageSub}" MaxWidth="760"/>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="Safety net" Style="{StaticResource SectionHead}"/>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button x:Name="BtnManualBackup" Content="🛡  Create snapshot now" Style="{StaticResource PrimaryButton}" Click="ManualBackup_Click"/>
+                                <Button Content="⟳  Refresh list" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="RefreshBackups_Click"/>
+                                <Button Content="⤓  Export Emergency Undo" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="ExportEmergency_Click"/>
+                            </StackPanel>
+                            <TextBlock Text="Emergency Undo exports a standalone script + registry pack to your Desktop — it works even if this app won't open. Snapshots live in C:\ProgramData\STS Tuner\Backups and are settings snapshots (plus a real Windows restore point is made before every Apply)." Style="{StaticResource SmallMuted}" Margin="0,12,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel x:Name="BackupList"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== PAGE: AMD ===== -->
+            <ScrollViewer x:Name="PageAmd" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,24,28,24">
+                    <TextBlock Text="AMD Adrenalin Guide" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="Driver settings can't be automated safely, so this page walks you through them. Takes about 3 minutes, once." Style="{StaticResource PageSub}" MaxWidth="760"/>
+
+                    <Border Style="{StaticResource Card}" BorderBrush="#404040">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtAmdSafety" Text="PSU safety: with a weak/unknown PSU, undervolting (below) comes BEFORE any performance settings." FontSize="14" Foreground="#E5E5E5" TextWrapping="Wrap"/>
+                            <Button Content="🔴  Open AMD Software" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,14,0,0" Click="OpenAmd_Click"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="1 · Global settings (gear icon → Graphics → Global)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="AmdBody1" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="Radeon Anti-Lag: ON  ·  Radeon Boost: OFF  ·  Radeon Chill: OFF&#10;Wait for Vertical Refresh: Always Off  ·  Frame Rate Target Control: OFF&#10;OpenGL Triple Buffering: OFF  ·  Texture Filtering Quality: Performance&#10;Tessellation Mode: OFF  ·  Surface Format Optimization: ON&#10;Radeon Image Sharpening: ON at 70–80%  ·  Virtual Super Resolution: OFF&#10;FreeSync: ON (also enable Adaptive-Sync in your monitor's own menu!)&#10;Smart Access Memory: ON — if it says OFF, enable Resizable BAR + 4G Decoding in BIOS (worth ~5–10%)."/>
+                            <StackPanel Margin="0,14,0,0">
+                                <CheckBox Content="I set the global settings above" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                                <CheckBox Content="FreeSync is ON in both Adrenalin AND my monitor menu" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                                <CheckBox Content="Smart Access Memory shows ON (or I enabled it in BIOS)" Style="{StaticResource ToggleSwitch}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="2 · The safe undervolt (same FPS, less power — essential on a 550W PSU)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="AmdBody2" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="Performance → Tuning → GPU Tuning: Manual → Advanced Control&#10;• Max Frequency: 2500 MHz&#10;• GPU Voltage: 1100 mV  (start here — don't go lower on day one)&#10;• Memory: LEAVE STOCK — do not overclock VRAM on a weak PSU&#10;• Power Limit: −6%&#10;• Fan: ~30% @50°C, 45% @65°C, 60% @75°C (keep hotspot &lt; 95°C)&#10;&#10;After several crash-free days you may try 1075 mV. Any black screen/driver timeout? Go back up one step (1125 mV). Whole-PC restart instead? Set Power Limit −10%, cap FPS at 237, and upgrade the PSU soon. Never test with FurMark on a budget PSU."/>
+                            <StackPanel Margin="0,14,0,0">
+                                <CheckBox Content="Undervolt applied at 1100 mV / 2500 MHz / −6% power" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                                <CheckBox Content="Played a full session with no black screens or driver crashes" Style="{StaticResource ToggleSwitch}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="3 · BIOS checklist (Gigabyte B550M DS3H style — only if you're comfortable in BIOS)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="AmdBody3" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="• XMP Profile 1: ON (your RAM should already run its rated speed)&#10;• Above 4G Decoding + ReBAR: ON (enables Smart Access Memory)&#10;• PBO: leave Auto/Disabled on a 550W PSU. Do NOT raise PPT/TDC/EDC above stock (88W/60A/90A on a 5700X)&#10;• Leave C-states on Auto (helps idle power)"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== PAGE: NVIDIA ===== -->
+            <ScrollViewer x:Name="PageNv" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,24,28,24">
+                    <TextBlock Text="NVIDIA Guide" Style="{StaticResource PageTitle}"/>
+                    <TextBlock Text="For GeForce RTX/GTX cards using the NVIDIA App. Mirror of the AMD page — about 3 minutes, once." Style="{StaticResource PageSub}" MaxWidth="760"/>
+
+                    <Border Style="{StaticResource Card}" BorderBrush="#404040">
+                        <StackPanel>
+                            <TextBlock x:Name="TxtNvSafety" Text="PSU safety: keep the power limit stock on a weak PSU and favour the voltage curve below over &quot;Maximum Performance&quot;." FontSize="14" Foreground="#E5E5E5" TextWrapping="Wrap"/>
+                            <Button Content="🟢  Open NVIDIA App" Style="{StaticResource PrimaryButton}" HorizontalAlignment="Left" Margin="0,14,0,0" Click="OpenNv_Click"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="1 · Global settings (NVIDIA App → Graphics)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="NvBody1" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="Low Latency Mode: Ultra (global) — or Reflex in-game, see below&#10;Max Frame Rate: OFF (use the in-game limiter instead)&#10;Vertical Sync: OFF globally (ON only if you use G-SYNC + cap below refresh — then cap in-game)&#10;Preferred Refresh Rate: Highest available&#10;Texture Filtering Quality: Performance&#10;Shader Cache Size: Unlimited (stops recompute stutters; uses some SSD space)&#10;Triple Buffering: OFF (OpenGL only)&#10;Smooth Motion / Frame Generation: OFF for competitive (fake frames add latency)&#10;NVIDIA Overlay (Alt+Z recording): OFF if you don't record — capture hooks cost FPS&#10;Power Management Mode: see PSU note below"/>
+                            <StackPanel Margin="0,14,0,0">
+                                <CheckBox Content="I set the NVIDIA App global settings above" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                                <CheckBox Content="NVIDIA Overlay / instant replay is OFF (or I use OBS instead)" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                                <CheckBox Content="G-SYNC is ON in the NVIDIA App AND in my monitor's menu" Style="{StaticResource ToggleSwitch}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="2 · G-SYNC + FPS cap (the smooth, low-lag combo)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="NvBody2" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="1. Display → Set up G-SYNC: Enable, Fullscreen mode, check both displays if you have two&#10;2. Monitor OSD: Adaptive-Sync / G-SYNC Compatible = ON&#10;3. In-game: V-Sync OFF, cap FPS 3 below your refresh (237 on 240Hz)&#10;4. Global V-Sync: leave OFF in the app (the cap does the work)&#10;No G-SYNC panel? Just cap FPS in-game and run V-Sync OFF — tearing at 240Hz is minor."/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="3 · Power &amp; the safe undervolt (RTX 40/50-series)" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="NvBody3" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="Strong known-good PSU (750W+): Power Management = Prefer Maximum Performance is fine.&#10;Weak / unknown PSU (like a 550W Bronze): keep Power Management on Optimal,&#10;stock power limit, and use a VOLTAGE CURVE instead:&#10;• Open MSI Afterburner (or NVIDIA App OC) → Curve Editor&#10;• Flatten the curve at or below stock voltage — e.g. RTX 4070: ~950–1000mV @ 2600–2700MHz; RTX 4070 Ti/Super-class: ~975–1025mV @ 2650–2750MHz (start conservative, your card differs)&#10;• Memory: LEAVE STOCK. No power-limit increase. Ever.&#10;• Test in-game 2–3 sessions. Driver/black-screen crashes = raise the voltage one step.&#10;• Whole-PC restarts = PSU is tripping: power limit −10%, cap FPS, upgrade PSU.&#10;Never use FurMark/power-virus tests on a budget PSU."/>
+                            <StackPanel Margin="0,14,0,0">
+                                <CheckBox Content="Power mode matches my PSU (Optimal + curve, or Max Performance on 750W+)" Style="{StaticResource ToggleSwitch}" Margin="0,0,0,10"/>
+                                <CheckBox Content="Played a full session with no crashes on the new settings" Style="{StaticResource ToggleSwitch}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="4 · Per-game overrides that actually matter" Style="{StaticResource SectionHead}"/>
+                            <TextBlock x:Name="NvBody4" Margin="0,10,0,0" FontSize="14" Foreground="#D8D8E2" TextWrapping="Wrap"
+Text="• Reflex: ON + BOOST if your FPS stays above refresh, otherwise just ON&#10;• DLSS: OFF for competitive native play; DLSS Quality only if you need the headroom at 1440p+. DLSS Frame Generation: OFF (latency)&#10;• Reflex Analyzer / PnP latency tools: nice-to-have, not required&#10;• NVIDIA App per-game &quot;Optimal Settings&quot; scanner: ignore it — it optimises for pretty, not FPS"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ===== PAGE: GAMES ===== -->
+            <ScrollViewer x:Name="PageGames" Visibility="Collapsed" VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="28,24,28,24">
+                    <TextBlock Text="Your game plan" Style="{StaticResource PageTitle}"/>
+                    <TextBlock x:Name="TxtGamesSubtitle" Text="Only the games you picked on the Setup page appear here, with settings tuned to your hardware + PSU." Style="{StaticResource PageSub}" MaxWidth="760"/>
+                    <StackPanel x:Name="GamesPlanPanel"/>
+                </StackPanel>
+            </ScrollViewer>
+
+            <Border Grid.Row="1" Background="#0E0E14" BorderBrush="#22222E" BorderThickness="0,1,0,0">
+                <TextBlock x:Name="TxtFooter" Text="Ready." FontSize="12" Foreground="{StaticResource Muted}" Margin="16,7,0,0"/>
+            </Border>
+            </Grid>
+        </Grid>
+    </Grid>
+</Window>

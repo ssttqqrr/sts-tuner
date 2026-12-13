@@ -1,0 +1,15 @@
+# Build output
+bin/
+obj/
+publish/
+
+# Test screenshots / scratch files (may show the maintainer's desktop)
+screenshot-*.png
+exe-icon-check.png
+Test-Apply.ps1
+Make-Icon.ps1
+
+# Visual Studio
+.vs/
+*.user
+*.suo
