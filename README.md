@@ -170,7 +170,7 @@ FPS-Tuner-App/
 ## 🔒 Privacy & network
 
 - **No accounts, analytics, telemetry, or ads.** The app does not collect or upload usage data.
-- **Only network call:** the update checker. On startup (toggleable in the System page) and when you click **Check updates**, the app fetches a small public version-manifest gist via `api.github.com` (User-Agent `STS-Tuner-Updater`) and compares versions. Besides standard GitHub request metadata (IP, user agent), nothing is sent. The release page opens in your browser only if you accept the update prompt.
+- **Only network call:** the update checker. On startup (toggleable in the System page) and when you click **Check updates**, the app fetches a small public version-manifest gist via `api.github.com` (User-Agent `STS-Tuner-Updater`) and compares versions. Besides standard GitHub request metadata (IP, user agent `STS-Tuner-Updater`), nothing is sent. If you accept an update, the app downloads the matching release asset **in-app**, verifies its SHA-256 against the manifest, and restarts to install it — no browser download needed. You can turn the startup check off in the System page.
 - **Hardware sensors** (System page) are read locally via the LibreHardwareMonitor driver; nothing is uploaded.
 - **Stored locally only:** backups/snapshots and your settings/language live in `C:\ProgramData\STS Tuner`. Uninstalling the app (installer) keeps that folder by design so a reinstall can restore your backups — delete it manually if you want everything gone.
 

@@ -650,6 +650,10 @@ public partial class MainWindow : Window
             using var manifest = JsonDocument.Parse(manifestContent!);
             var latestStr = manifest.RootElement.GetProperty("version").GetString();
             string? url = manifest.RootElement.TryGetProperty("url", out var u) ? u.GetString() : null;
+            string? installerUrl = manifest.RootElement.TryGetProperty("installerUrl", out var iu) ? iu.GetString() : null;
+            string? installerSha = manifest.RootElement.TryGetProperty("installerSha256", out var ish) ? ish.GetString() : null;
+            string? portableUrl = manifest.RootElement.TryGetProperty("portableUrl", out var pu) ? pu.GetString() : null;
+            string? portableSha = manifest.RootElement.TryGetProperty("portableSha256", out var psh) ? psh.GetString() : null;
             var current = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             if (Version.TryParse(latestStr, out var latest) && current != null && latest > current)
             {
@@ -657,13 +661,24 @@ public partial class MainWindow : Window
                 TxtUpdateBadge.Text = L("● update available", "● Update verfügbar", "● доступно обновление");
                 TxtUpdateBadge.Visibility = Visibility.Visible;
                 var res = MessageBox.Show(
-                    L($"Update available: v{latestStr}\n\nOpen the download page?",
-                      $"Update verfügbar: v{latestStr}\n\nDownload-Seite öffnen?",
-                      $"Доступно обновление: v{latestStr}\n\nОткрыть страницу загрузки?"),
+                    L($"Update available: v{latestStr}\n\nDownload and install now? The app will restart.",
+                      $"Update verfügbar: v{latestStr}\n\nJetzt herunterladen und installieren? Die App startet neu.",
+                      $"Доступно обновление: v{latestStr}\n\nСкачать и установить сейчас? Приложение перезапустится."),
                     "STS Tuner", MessageBoxButton.YesNo, MessageBoxImage.Information);
-                if (res == MessageBoxResult.Yes && !string.IsNullOrWhiteSpace(url))
+                if (res == MessageBoxResult.Yes)
                 {
-                    try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                    bool isInstalled = (Environment.ProcessPath ?? "").IndexOf(@"\Program Files\", StringComparison.OrdinalIgnoreCase) >= 0;
+                    bool useInstaller = isInstalled && !string.IsNullOrWhiteSpace(installerUrl);
+                    string? assetUrl = useInstaller ? installerUrl : (!string.IsNullOrWhiteSpace(portableUrl) ? portableUrl : installerUrl);
+                    string? assetSha = useInstaller ? installerSha : (!string.IsNullOrWhiteSpace(portableUrl) ? portableSha : installerSha);
+                    if (!string.IsNullOrWhiteSpace(assetUrl))
+                    {
+                        _ = StartAutoUpdate(assetUrl, assetSha, useInstaller && assetUrl == installerUrl, latestStr ?? "");
+                    }
+                    else if (!string.IsNullOrWhiteSpace(url))
+                    {
+                        try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); } catch { }
+                    }
                 }
             }
             else
@@ -692,6 +707,155 @@ public partial class MainWindow : Window
             }
         }
         finally { _checkingUpdates = false; }
+    }
+
+    async Task StartAutoUpdate(string downloadUrl, string? expectedSha, bool useInstaller, string version)
+    {
+        var destDir = Path.Combine(Path.GetTempPath(), "STS-Updater");
+        try { Directory.CreateDirectory(destDir); } catch { }
+        var destFile = Path.Combine(destDir, useInstaller ? $"STS-Tuner-Setup-{version}.exe" : "STS Tuner.exe");
+
+        var dlg = new Window
+        {
+            Title = "STS Tuner — Update",
+            Width = 440,
+            Height = 170,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Owner = this,
+            ResizeMode = ResizeMode.NoResize,
+            Background = new SolidColorBrush(Color.FromRgb(0x11, 0x11, 0x16)),
+            Foreground = Brushes.White
+        };
+        var panel = new StackPanel { Margin = new Thickness(18) };
+        var status = new TextBlock
+        {
+            Text = L("Preparing update…", "Update wird vorbereitet…", "Подготовка обновления…"),
+            TextWrapping = TextWrapping.Wrap
+        };
+        var bar = new ProgressBar
+        {
+            Height = 14,
+            Minimum = 0,
+            Maximum = 100,
+            Margin = new Thickness(0, 14, 0, 0),
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.FromRgb(0x1E, 0x1E, 0x28))
+        };
+        var cancelBtn = new Button
+        {
+            Content = L("Cancel", "Abbrechen", "Отмена"),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(0, 14, 0, 0),
+            Padding = new Thickness(16, 8, 16, 8)
+        };
+        try { cancelBtn.Style = (Style)FindResource("GhostButton"); } catch { }
+        panel.Children.Add(status);
+        panel.Children.Add(bar);
+        panel.Children.Add(cancelBtn);
+        dlg.Content = panel;
+
+        using var cts = new CancellationTokenSource();
+        cancelBtn.Click += (s, e) => { try { cts.Cancel(); } catch { } };
+        dlg.Closed += (s, e) => { try { cts.Cancel(); } catch { } };
+        dlg.Show();
+
+        try
+        {
+            status.Text = L("Downloading update…", "Update wird heruntergeladen…", "Скачивание обновления…");
+            using var http = new System.Net.Http.HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+            http.DefaultRequestHeaders.UserAgent.ParseAdd("STS-Tuner-Updater");
+            using var resp = await http.GetAsync(downloadUrl, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            resp.EnsureSuccessStatusCode();
+            long total = resp.Content.Headers.ContentLength ?? -1;
+            await using var src = await resp.Content.ReadAsStreamAsync(cts.Token);
+            await using (var fs = new FileStream(destFile, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                var buf = new byte[81920];
+                long readTotal = 0;
+                int n;
+                while ((n = await src.ReadAsync(buf, cts.Token)) > 0)
+                {
+                    await fs.WriteAsync(buf.AsMemory(0, n), cts.Token);
+                    readTotal += n;
+                    if (total > 0)
+                    {
+                        int pct = (int)(100.0 * readTotal / total);
+                        bar.Value = pct;
+                        status.Text = L($"Downloading… {pct}% ({readTotal / 1048576.0:0.0} / {total / 1048576.0:0.0} MB)",
+                            $"Download läuft… {pct}% ({readTotal / 1048576.0:0.0} / {total / 1048576.0:0.0} MB)",
+                            $"Скачивание… {pct}% ({readTotal / 1048576.0:0.0} / {total / 1048576.0:0.0} МБ)");
+                    }
+                }
+            }
+
+            status.Text = L("Verifying download…", "Download wird geprüft…", "Проверка загрузки…");
+            if (!string.IsNullOrWhiteSpace(expectedSha))
+            {
+                using var hashStream = File.OpenRead(destFile);
+                var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(hashStream));
+                if (!actual.Equals(expectedSha.Trim(), StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new InvalidOperationException(L("Checksum mismatch — update aborted, nothing was changed.",
+                        "Prüfsumme stimmt nicht überein — Update abgebrochen, nichts wurde geändert.",
+                        "Контрольная сумма не совпала — обновление отменено, ничего не изменено."));
+                }
+            }
+
+            status.Text = L("Restarting to install update…", "Neustart zur Installation…", "Перезапуск для установки обновления…");
+            var exePath = Environment.ProcessPath!;
+            var helperPath = Path.Combine(destDir, "apply-update.cmd");
+            string script;
+            if (useInstaller)
+            {
+                script = "@echo off\r\n" +
+                         "timeout /t 2 /nobreak >nul\r\n" +
+                         $"\"{destFile}\" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART\r\n" +
+                         $"del \"{destFile}\" >nul 2>&1\r\n" +
+                         "del \"%~f0\" >nul 2>&1\r\n";
+            }
+            else
+            {
+                script = "@echo off\r\n" +
+                         "timeout /t 2 /nobreak >nul\r\n" +
+                         "set ATTEMPT=0\r\n" +
+                         ":copyloop\r\n" +
+                         $"copy /Y \"{destFile}\" \"{exePath}\" >nul 2>&1\r\n" +
+                         "if not errorlevel 1 goto copied\r\n" +
+                         "set /a ATTEMPT+=1\r\n" +
+                         "if %ATTEMPT% GEQ 10 goto failed\r\n" +
+                         "timeout /t 1 /nobreak >nul\r\n" +
+                         "goto copyloop\r\n" +
+                         ":copied\r\n" +
+                         $"start \"\" \"{exePath}\"\r\n" +
+                         $"del \"{destFile}\" >nul 2>&1\r\n" +
+                         "del \"%~f0\" >nul 2>&1\r\n" +
+                         "exit /b 0\r\n" +
+                         ":failed\r\n" +
+                         "del \"%~f0\" >nul 2>&1\r\n" +
+                         "exit /b 1\r\n";
+            }
+            File.WriteAllText(helperPath, script);
+            Process.Start(new ProcessStartInfo("cmd.exe", $"/c \"{helperPath}\"")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WorkingDirectory = destDir
+            });
+            dlg.Close();
+            Application.Current.Shutdown();
+        }
+        catch (OperationCanceledException)
+        {
+            try { dlg.Close(); } catch { }
+        }
+        catch (Exception ex)
+        {
+            try { dlg.Close(); } catch { }
+            MessageBox.Show(L($"Update failed ({ex.Message}). Nothing was changed — your current version keeps running.",
+                    $"Update fehlgeschlagen ({ex.Message}). Nichts wurde geändert — die aktuelle Version läuft weiter.",
+                    $"Обновление не удалось ({ex.Message}). Ничего не изменено — текущая версия продолжает работать."),
+                "STS Tuner", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     // ================= localization (EN / DE / RU) =================

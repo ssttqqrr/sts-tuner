@@ -2,7 +2,7 @@
 ; Build: ISCC.exe STS-Tuner.iss   (requires Inno Setup 6; packages publish\STS Tuner.exe)
 
 #define MyAppName "STS Tuner"
-#define MyAppVersion "1.1.3"
+#define MyAppVersion "1.1.4"
 #define MyAppPublisher "st.qr"
 #define MyAppExeName "STS Tuner.exe"
 
@@ -19,7 +19,7 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=Output
-OutputBaseFilename=STS-Tuner-Setup-1.1.3
+OutputBaseFilename=STS-Tuner-Setup-1.1.4
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
