@@ -9,6 +9,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using Microsoft.Win32;
+using LibreHardwareMonitor.Hardware;
 
 namespace FPS160Tuner;
 
@@ -211,6 +212,263 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    // ================= system monitor (sensors + render FPS) =================
+    Computer? _computer;
+    System.Windows.Threading.DispatcherTimer? _sensorTimer;
+    int _renderFrames;
+    DateTime _renderFpsStart = DateTime.Now;
+    bool _cpuTitleSet;
+    bool _gpuTitleSet;
+
+    void StartSensorSystems()
+    {
+        _sensorTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
+        _sensorTimer.Tick += (s, e) => { if (PageSystem.Visibility == Visibility.Visible) UpdateSensors(); };
+        _sensorTimer.Start();
+        CompositionTarget.Rendering += OnRenderFrame;
+        _ = InitSensorsAsync();
+    }
+
+    void OnRenderFrame(object? sender, EventArgs e) => _renderFrames++;
+
+    async Task InitSensorsAsync()
+    {
+        try
+        {
+            await Task.Run(() =>
+            {
+                _computer = new Computer
+                {
+                    IsCpuEnabled = true,
+                    IsGpuEnabled = true,
+                    IsMemoryEnabled = true,
+                    IsMotherboardEnabled = false,
+                    IsControllerEnabled = false,
+                    IsNetworkEnabled = false,
+                    IsStorageEnabled = false
+                };
+                _computer.Open();
+            });
+            TxtMonitorStatus.Text = L("● Live (updates every 1s)", "● Live (aktualisiert jede 1s)", "● Live (обновление каждую 1с)");
+            TxtMonitorStatus.Foreground = new SolidColorBrush(Color.FromRgb(0x2B, 0xD5, 0x76));
+            UpdateSensors();
+        }
+        catch (Exception ex)
+        {
+            TxtMonitorStatus.Text = L("Sensors unavailable (driver blocked?) — use your driver overlay for temps.",
+                "Sensoren nicht verfügbar (Treiber blockiert?) — nutze das Treiber-Overlay für Temps.",
+                "Датчики недоступны (драйвер заблокирован?) — смотри температуры через оверлей драйвера.");
+            Log($"Sensor init failed: {ex.Message}");
+        }
+    }
+
+    static float? SensorVal(IHardware hw, SensorType type, params string[] nameParts)
+    {
+        foreach (var s in hw.Sensors)
+        {
+            if (s.SensorType != type) continue;
+            if (nameParts.Length == 0) return s.Value;
+            foreach (var p in nameParts)
+            {
+                if (s.Name.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0) return s.Value;
+            }
+        }
+        return null;
+    }
+
+    // 0 means "sensor present but no reading" (e.g. Zen SMU on some boards) — show —, not a fake 0.
+    static string FmtTemp(float? v) => v.HasValue && v.Value > 0 ? $"{v.Value:0} °C" : "—";
+    static string FmtPct(float? v) => v.HasValue ? $"{v.Value:0}%" : "—";
+    static string FmtW(float? v) => v.HasValue && v.Value > 0 ? $"{v.Value:0} W" : "—";
+    static string FmtClock(float? v) => !v.HasValue || v.Value <= 0 ? "—" : v.Value >= 1000 ? $"{v.Value / 1000.0:0.00} GHz" : $"{v.Value:0} MHz";
+
+    void UpdateSensors()
+    {
+        if (_computer == null) return;
+        try
+        {
+            foreach (var hw in _computer.Hardware)
+            {
+                hw.Update();
+                if (hw.HardwareType == HardwareType.Cpu)
+                {
+                    if (!_cpuTitleSet) { CpuCardTitle.Text = hw.Name; _cpuTitleSet = true; }
+                    var temp = SensorVal(hw, SensorType.Temperature, "Package") ?? SensorVal(hw, SensorType.Temperature, "Tctl") ?? SensorVal(hw, SensorType.Temperature);
+                    CpuTempVal.Text = FmtTemp(temp);
+                    if (temp.HasValue) CpuTempBar.Value = Math.Min(110, temp.Value);
+                    CpuLoadVal.Text = FmtPct(SensorVal(hw, SensorType.Load, "CPU Total") ?? SensorVal(hw, SensorType.Load));
+                    CpuClockVal.Text = FmtClock(SensorVal(hw, SensorType.Clock));
+                    CpuPowerVal.Text = FmtW(SensorVal(hw, SensorType.Power, "Package") ?? SensorVal(hw, SensorType.Power));
+                }
+                else if (hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuIntel)
+                {
+                    if (!_gpuTitleSet) { GpuCardTitle.Text = hw.Name; _gpuTitleSet = true; }
+                    var coreTemp = SensorVal(hw, SensorType.Temperature, "GPU Core") ?? SensorVal(hw, SensorType.Temperature);
+                    var hot = SensorVal(hw, SensorType.Temperature, "Hot Spot", "Hotspot");
+                    GpuTempVal.Text = FmtTemp(coreTemp);
+                    if (coreTemp.HasValue) GpuTempBar.Value = Math.Min(110, coreTemp.Value);
+                    GpuHotspotVal.Text = FmtTemp(hot);
+                    GpuLoadVal.Text = FmtPct(SensorVal(hw, SensorType.Load, "GPU Core") ?? SensorVal(hw, SensorType.Load));
+                    GpuClockVal.Text = FmtClock(SensorVal(hw, SensorType.Clock, "GPU Core") ?? SensorVal(hw, SensorType.Clock));
+                    var vramUsedMb = SensorVal(hw, SensorType.SmallData, "GPU Memory Used");
+                    var vramTotalMb = SensorVal(hw, SensorType.SmallData, "GPU Memory Total");
+                    GpuVramVal.Text = vramUsedMb.HasValue
+                        ? $"{vramUsedMb.Value / 1024.0:0.0} GB" + (vramTotalMb.HasValue ? $" / {vramTotalMb.Value / 1024.0:0} GB" : "")
+                        : "—";
+                    GpuPowerVal.Text = FmtW(SensorVal(hw, SensorType.Power, "GPU Package", "Package") ?? SensorVal(hw, SensorType.Power));
+                }
+                else if (hw.HardwareType == HardwareType.Memory && hw.Name == "Total Memory")
+                {
+                    var load = SensorVal(hw, SensorType.Load, "Memory");
+                    var used = SensorVal(hw, SensorType.Data, "Used Memory");
+                    RamVal.Text = load.HasValue ? $"{load.Value:0}%" + (used.HasValue ? $" ({used.Value:0.0} GB)" : "") : "—";
+                }
+            }
+
+            var now = DateTime.Now;
+            double secs = (now - _renderFpsStart).TotalSeconds;
+            if (secs >= 1)
+            {
+                TxtRenderFps.Text = $"{Math.Round(_renderFrames / secs)} FPS";
+                _renderFrames = 0;
+                _renderFpsStart = now;
+            }
+        }
+        catch { }
+    }
+
+    void Window_Closed(object sender, EventArgs e)
+    {
+        try { _sensorTimer?.Stop(); } catch { }
+        try { CompositionTarget.Rendering -= OnRenderFrame; } catch { }
+        try { _computer?.Close(); } catch { }
+    }
+
+    void RenderUpgradeTips()
+    {
+        try
+        {
+            if (UpgradeTipsPanel == null) return;
+            UpgradeTipsPanel.Children.Clear();
+            var cpu = (ComboText(CpuCombo) ?? "").ToLowerInvariant();
+            var ram = (ComboText(RamCombo) ?? "").ToLowerInvariant();
+            var mon = ComboText(MonitorCombo) ?? "";
+            int tier = GpuTier();
+            var tips = new List<(int Prio, string En, string De, string Ru)>();
+
+            if (_safetyLocked)
+            {
+                tips.Add((1,
+                    $"PSU first — you're at ~{_estimatedWatts}W gaming load vs a ~{_recommendedPsu}W+ comfort zone. A 750W Gold (ATX 3.0) is the must-do upgrade before any GPU/CPU power increase.",
+                    $"Netzteil zuerst — ~{_estimatedWatts}W Gaming-Last gegenüber ~{_recommendedPsu}W+ Komfortzone. Ein 750W-Gold-Netzteil (ATX 3.0) ist Pflicht vor jeder GPU/CPU-Power-Erhöhung.",
+                    $"Сначала БП — нагрузка в играх ~{_estimatedWatts}Вт против комфортных ~{_recommendedPsu}Вт+. БП 750Вт Gold (ATX 3.0) обязателен перед любым повышением мощности GPU/CPU."));
+            }
+
+            if (tier <= 1)
+            {
+                tips.Add((2,
+                    "GPU is the bottleneck for 160+ FPS at 1440p in Apex/COD/Fortnite (DX12). Best value jump: RX 7800 XT / RTX 5070 class. On 1080p it can still hold esports titles — decide by your monitor resolution below.",
+                    "GPU ist der Flaschenhals für 160+ FPS bei 1440p in Apex/COD/Fortnite (DX12). Bester Wert-Sprung: RX 7800 XT / RTX 5070-Klasse. Bei 1080p hält sie Esports-Titel noch — entscheide nach deiner Auflösung unten.",
+                    "Видеокарта — узкое место для 160+ FPS на 1440p в Apex/COD/Fortnite (DX12). Лучший шаг по цене: класс RX 7800 XT / RTX 5070. На 1080p киберспорт она ещё тянет — решай по разрешению монитора ниже."));
+            }
+            else if (tier == 2)
+            {
+                tips.Add((3,
+                    "GPU is entry-level for 240Hz: fine for esports at 1080p, dips in heavy titles at 1440p. The next tier (7800 XT / 5070 class) is the meaningful jump, not a sidegrade.",
+                    "GPU ist Einstieg für 240Hz: okay für Esports bei 1080p, Dips in schweren Titeln bei 1440p. Die nächste Stufe (7800 XT / 5070-Klasse) ist der sinnvolle Sprung, kein Sidegrade.",
+                    "Видеокарта начального уровня для 240Гц: ок для киберспорта на 1080p, просадки в тяжёлых играх на 1440p. Следующий класс (7800 XT / 5070) — реальный рывок, не боковой шаг."));
+            }
+
+            string[] oldCpus = { "i3-9100f", "i5-9400f", "9600k", "ryzen 3 3100", "ryzen 5 2600", "ryzen 7 2700x", "ryzen 5 3600", "i3-10100f", "i5-10400f", "i5-10600k", "i5-11400f", "i7-9700k", "i9-9900k" };
+            if (oldCpus.Any(c => cpu.Contains(c)))
+            {
+                tips.Add((2,
+                    "CPU is aging for stable 240Hz esports (watch dips in CS2 smokes / Fortnite endgame). Budget path staying on DDR4: Ryzen 7 5800X3D. Full platform path: Ryzen 7 9800X3D + DDR5 board/RAM.",
+                    "CPU altert für stabile 240Hz-Esports (Dips beobachten: CS2-Smokes, Fortnite-Endgame). Budget-Pfad auf DDR4 bleiben: Ryzen 7 5800X3D. Kompletter Plattform-Wechsel: Ryzen 7 9800X3D + DDR5-Board/RAM.",
+                    "Процессор стареет для стабильных 240Гц в киберспорте (следи за просадками: смоки CS2, эндгейм Fortnite). Бюджетный путь на DDR4: Ryzen 7 5800X3D. Полная смена платформы: Ryzen 7 9800X3D + плата и память DDR5."));
+            }
+            else if (cpu.Contains("ryzen 5 5600") || cpu.Contains("i5-12400") || cpu.Contains("i5-13400") || cpu.Contains("7500f") || cpu.Contains("ryzen 5 7600"))
+            {
+                tips.Add((4,
+                    "CPU is fine for 160–240Hz esports today. Only upgrade when specific games dip — then the 7800X3D/9800X3D class is the jump.",
+                    "CPU ist heute okay für 160–240Hz-Esports. Nur upgraden, wenn bestimmte Spiele dippen — dann ist die 7800X3D/9800X3D-Klasse der Sprung.",
+                    "Процессор сегодня ок для 160–240Гц в киберспорте. Обновляй только если конкретные игры проседают — тогда прыжок это класс 7800X3D/9800X3D."));
+            }
+
+            var resMatch = Regex.Match(mon, @"(\d+)x(\d+)");
+            int resW = resMatch.Success && int.TryParse(resMatch.Groups[1].Value, out var rw2) ? rw2 : 2560;
+            if (_refreshHz < 144)
+            {
+                tips.Add((2,
+                    "Your monitor is the bottleneck for competitive feel: 60/75Hz caps you no matter the FPS. A 240Hz panel (1080p or 1440p) is the single biggest upgrade for gaming feel.",
+                    "Dein Monitor ist der Flaschenhals fürs Competitive-Gefühl: 60/75Hz deckeln dich unabhängig von FPS. Ein 240Hz-Panel (1080p oder 1440p) ist das größte Upgrade fürs Spiele-Gefühl.",
+                    "Монитор — узкое место для соревновательного ощущения: 60/75Гц ограничивают при любом FPS. Панель 240Гц (1080p или 1440p) — самый большой апгрейд по ощущениям."));
+            }
+            else if (resW >= 3840 && tier < 4)
+            {
+                tips.Add((5,
+                    "4K high-refresh needs a top-tier GPU for heavy titles. Either plan a GPU upgrade (7900 XTX / RTX 4080 class+) or use FSR/DLSS Quality in heavy games (see each game card).",
+                    "4K mit hoher Hz-Zahl braucht eine Top-GPU für schwere Titel. Plane entweder GPU-Upgrade (7900 XTX / RTX 4080-Klasse+) oder nutze FSR/DLSS Quality in schweren Spielen (siehe jede Spiele-Karte).",
+                    "4K с высокой частотой требует топовой GPU для тяжёлых игр. Либо планируй апгрейд видеокарты (класс 7900 XTX / RTX 4080+), либо используй FSR/DLSS Quality в тяжёлых играх (см. карточки игр)."));
+            }
+            else if (resW <= 1920 && tier >= 4)
+            {
+                tips.Add((6,
+                    "Your GPU has headroom at 1080p — a 1440p 240Hz monitor would actually use it. Optional, not needed for esports clarity.",
+                    "Deine GPU hat bei 1080p Spielraum — ein 1440p-240Hz-Monitor würde ihn nutzen. Optional, für Esports-Klarheit nicht nötig.",
+                    "У твоей видеокарты запас на 1080p — монитор 1440p 240Гц раскрыл бы его. Опционально, для чёткости в киберспорте не обязательно."));
+            }
+
+            if (ram.Contains("2666") || ram.StartsWith("8gb"))
+            {
+                tips.Add((3,
+                    "RAM is holding you back: enable XMP in BIOS first (free), otherwise upgrade to 16–32GB DDR4-3200/3600 (or DDR5 with a new platform).",
+                    "RAM bremst dich: erst XMP im BIOS aktivieren (gratis), sonst auf 16–32GB DDR4-3200/3600 upgraden (oder DDR5 mit neuer Plattform).",
+                    "Память сдерживает: сначала включи XMP в BIOS (бесплатно), иначе апгрейд до 16–32ГБ DDR4-3200/3600 (или DDR5 с новой платформой)."));
+            }
+            else if (ram.StartsWith("16gb"))
+            {
+                tips.Add((6,
+                    "16GB is fine for esports; 32GB helps COD/Warzone and big open worlds feel smoother. Cheap upgrade, low priority.",
+                    "16GB reicht für Esports; 32GB macht COD/Warzone und große Open Worlds smoother. Günstiges Upgrade, niedrige Priorität.",
+                    "16ГБ хватает для киберспорта; 32ГБ сгладят COD/Warzone и большие миры. Дешёвый апгрейд, низкий приоритет."));
+            }
+
+            if (tips.Count == 0)
+            {
+                tips.Add((9,
+                    "No obvious bottleneck for 160+ FPS competitive play with this combo. Spend on peripherals (good mouse/mousepad/audio) or save for a future platform jump.",
+                    "Kein offensichtlicher Flaschenhals für 160+ FPS Competitive mit dieser Kombi. Investiere in Peripherie (gute Maus/Pad/Audio) oder spare für einen zukünftigen Plattform-Sprung.",
+                    "Очевидных узких мест для 160+ FPS в соревновательных играх с этой связкой нет. Вложись в периферию (мышь/коврик/звук) или копи на будущий платформенный рывок."));
+            }
+
+            tips.Sort((a, b) => a.Prio.CompareTo(b.Prio));
+            // PSU tip alone (prio 1) = "OK with caveats" — the rig runs fine with caps/undervolt.
+            // A prio-2 bottleneck (old GPU/CPU/monitor) on top = upgrade soon.
+            bool urgent = tips.Any(t => t.Prio == 2);
+            bool ready = tips.Count == 1 && tips[0].Prio == 9;
+            TxtUpgradeVerdict.Text = ready
+                ? L("Verdict: READY ✅", "Fazit: BEREIT ✅", "Вердикт: ГОТОВО ✅")
+                : urgent
+                    ? L("Verdict: UPGRADE SOON ⚠️", "Fazit: BALD UPGRADEN ⚠️", "Вердикт: СКОРО ОБНОВИТЬ ⚠️")
+                    : L("Verdict: OK WITH CAVEATS", "Fazit: OK MIT EINSCHRÄNKUNGEN", "Вердикт: ОК, НО С НЮАНСАМИ");
+            TxtUpgradeVerdict.Foreground = new SolidColorBrush(urgent ? Color.FromRgb(0xFF, 0xB0, 0x20) : Color.FromRgb(0x2B, 0xD5, 0x76));
+
+            foreach (var t in tips)
+            {
+                UpgradeTipsPanel.Children.Add(new TextBlock
+                {
+                    Text = $"• {L(t.En, t.De, t.Ru)}",
+                    FontSize = 13.5,
+                    Foreground = new SolidColorBrush(Color.FromRgb(0xD8, 0xD8, 0xE2)),
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(0, 4, 0, 4)
+                });
+            }
+        }
+        catch { }
     }
 
     // ================= localization (EN / DE / RU) =================
@@ -425,6 +683,29 @@ public partial class MainWindow : Window
         Add("Search indexing…", "Such-Indizierung…", "Индексирование поиска…");
         Add("Nagle's algorithm…", "Nagle-Algorithmus…", "Алгоритм Нейгла…");
 
+        Add("📊 System", "📊 System", "📊 Система");
+        Add("System Monitor & Upgrade Tips", "System-Monitor & Upgrade-Tipps", "Монитор системы и советы по апгрейду");
+        Add("Live temperatures, load and clocks from hardware sensors — plus honest upgrade hints based on the profile you picked in Setup. Values update every second while this page is open.",
+            "Live-Temperaturen, Last und Taktraten von Hardware-Sensoren — plus ehrliche Upgrade-Hinweise basierend auf deinem Profil aus dem Setup. Werte aktualisieren jede Sekunde, während diese Seite offen ist.",
+            "Живые температуры, нагрузка и частоты с датчиков железа — плюс честные подсказки по апгрейду из профиля в настройке. Значения обновляются каждую секунду, пока открыта эта страница.");
+        Add("🌡 Live sensors", "🌡 Live-Sensoren", "🌡 Живые датчики");
+        Add("Starting sensors…", "Sensoren starten…", "Запуск датчиков…");
+        Add("Temperature", "Temperatur", "Температура");
+        Add("Load", "Last", "Нагрузка");
+        Add("Clock", "Takt", "Частота");
+        Add("Power", "Leistung", "Мощность");
+        Add("Hotspot", "Hotspot", "Горячая точка");
+        Add("RAM load: ", "RAM-Last: ", "Нагрузка RAM: ");
+        Add("   ·   App render FPS: ", "   ·   App-Render-FPS: ", "   ·   FPS рендера приложения: ");
+        Add("🎮 Seeing FPS in-game", "🎮 FPS im Spiel sehen", "🎮 Как видеть FPS в игре");
+        Add("AMD: press Ctrl+Shift+O in-game for the Adrenalin overlay (FPS + temps). NVIDIA: Alt+R opens the NVIDIA overlay with FPS/temps. Steam: Settings → Game → In-game FPS counter. The monitor above is for checking temps/load between sessions (Alt+Tab) — games run fullscreen, so use the driver overlay while playing.",
+            "AMD: Ctrl+Shift+O im Spiel drücken für das Adrenalin-Overlay (FPS + Temps). NVIDIA: Alt+R öffnet das NVIDIA-Overlay mit FPS/Temps. Steam: Einstellungen → Spiel → FPS-Zähler im Spiel. Der Monitor oben ist zum Prüfen zwischen Sessions (Alt+Tab) — Spiele laufen im Vollbild, nutze im Spiel das Treiber-Overlay.",
+            "AMD: нажми Ctrl+Shift+O в игре для оверлея Adrenalin (FPS + температуры). NVIDIA: Alt+R открывает оверлей NVIDIA с FPS/температурами. Steam: Настройки → Игра → Счётчик FPS в игре. Монитор выше — для проверки температур/нагрузки между сессиями (Alt+Tab) — игры идут на весь экран, в игре используй оверлей драйвера.");
+        Add("🔼 Upgrade tips", "🔼 Upgrade-Tipps", "🔼 Советы по апгрейду");
+        Add("Based on the hardware you selected in Setup. Check socket/board/RAM compatibility before buying — prices and models are examples, not ads.",
+            "Basierend auf der Hardware, die du im Setup gewählt hast. Prüfe vor dem Kauf Sockel/Board/RAM-Kompatibilität — Preise und Modelle sind Beispiele, keine Werbung.",
+            "На основе железа, выбранного в настройке. Перед покупкой проверь совместимость сокета/платы/памяти — цены и модели являются примерами, а не рекламой.");
+
         Add("Your game plan", "Dein Spielplan", "Твой план по играм");
 
         // progress labels
@@ -541,6 +822,10 @@ public partial class MainWindow : Window
         UpdateGamesCount();
         RenderGamesPlan();
         RenderBackups();
+        RenderUpgradeTips();
+        if (_computer != null)
+            TxtMonitorStatus.Text = L("● Live (updates every 1s)", "● Live (aktualisiert jede 1s)", "● Live (обновление каждую 1с)");
+        if (PageSystem.Visibility == Visibility.Visible) UpdateSensors();
         if (_detected)
             TxtDetectStatus.Text = L("✅ Detected! Now just confirm your PSU below.", "✅ Erkannt! Bitte nur noch dein Netzteil unten bestätigen.", "✅ Обнаружено! Теперь подтверди блок питания ниже.");
 
@@ -568,6 +853,7 @@ public partial class MainWindow : Window
         PresetBalanced.IsChecked = true;
 
         Log("STS Tuner started. Tip: use Setup → Detect my PC for your exact parts.");
+        StartSensorSystems();
         await Task.Run(MigrateLegacyBackups);
         await EnsureBaselineAsync();
         await AutoDetectAsync();
@@ -637,6 +923,7 @@ public partial class MainWindow : Window
         PageBackups.Visibility = tag == "Backups" ? Visibility.Visible : Visibility.Collapsed;
         PageAmd.Visibility = tag == "Amd" ? Visibility.Visible : Visibility.Collapsed;
         PageNv.Visibility = tag == "Nv" ? Visibility.Visible : Visibility.Collapsed;
+        PageSystem.Visibility = tag == "System" ? Visibility.Visible : Visibility.Collapsed;
         PageGames.Visibility = tag == "Games" ? Visibility.Visible : Visibility.Collapsed;
 
         var sel = (Style)FindResource("NavButtonSelected");
@@ -646,6 +933,7 @@ public partial class MainWindow : Window
         NavBackups.Style = tag == "Backups" ? sel : norm;
         NavAmd.Style = tag == "Amd" ? sel : norm;
         NavNv.Style = tag == "Nv" ? sel : norm;
+        NavSystem.Style = tag == "System" ? sel : norm;
         NavGames.Style = tag == "Games" ? sel : norm;
 
         if (tag == "Tweaks") { RefreshStatus(); PageTweaks.ScrollToTop(); }
@@ -653,6 +941,7 @@ public partial class MainWindow : Window
         if (tag == "Games") { RenderGamesPlan(); PageGames.ScrollToTop(); }
         if (tag == "Amd") PageAmd.ScrollToTop();
         if (tag == "Nv") PageNv.ScrollToTop();
+        if (tag == "System") { PageSystem.ScrollToTop(); UpdateSensors(); RenderUpgradeTips(); }
         if (tag == "Setup") PageSetup.ScrollToTop();
     }
 
@@ -1126,6 +1415,8 @@ public partial class MainWindow : Window
                 PresetBalanced.IsChecked = true;
                 _presetReady = true;
             }
+
+            RenderUpgradeTips();
         }
         catch { }
     }

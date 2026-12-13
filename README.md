@@ -40,6 +40,11 @@ Black-and-white animated GUI · PSU safety mode · AMD + NVIDIA guides · 32 gam
 </p>
 <p align="center"><em>Driver guides for both AMD and NVIDIA, including the safe undervolt/voltage curve.</em></p>
 
+<p align="center">
+  <img src="docs/screenshots/system.png" width="900" alt="System monitor with live sensors and upgrade tips">
+</p>
+<p align="center"><em>System — live temps/load/clocks plus upgrade tips computed from your selected hardware.</em></p>
+
 ---
 
 ## 🚀 Quick start (2 minutes)
@@ -70,6 +75,8 @@ That's it. Everything can be undone in one click from the **Backups** page.
 | **Backups & Restore** | Automatic snapshots before every change, untouched **Original Baseline** from first launch, one-click restore per backup, Emergency Undo export that works even if the app won't open |
 | **AMD + NVIDIA guides** | Global driver settings, G-SYNC/FreeSync setup, safe undervolt (AMD) / voltage curve (NVIDIA), BIOS checklist, per-game Reflex/Anti-Lag rules |
 | **Game plan (32 titles)** | Valorant, CS2, Fortnite, Apex, COD, Roblox, DayZ, Rob Run, GTA V Enhanced/FiveM, Rainbow Six Siege X, Marvel Rivals, Delta Force, THE FINALS, ARC Raiders, Battlefield 6, Overwatch 2, Rocket League, PUBG, League of Legends, Dota 2, Halo Infinite, Street Fighter 6, Tekken 8, EA FC 26, WoW, TFT, Minecraft, Warframe, Monster Hunter Wilds, Borderlands 4, R.E.P.O., Grow a Garden — each with a competitive low-settings preset, computed FPS cap and 160+ likelihood badge |
+| **System monitor** | Live CPU/GPU temperatures (incl. hotspot), load, clocks, VRAM, power and RAM load via LibreHardwareMonitor, updated every second; in-game FPS overlay instructions for AMD/NVIDIA/Steam. Sensors a platform can't provide show “—” instead of fake values |
+| **Upgrade tips** | Verdict (Ready / OK with caveats / Upgrade soon) plus prioritized, profile-aware hints — PSU first on weak units, GPU/CPU/monitor/RAM bottlenecks for older hardware, with concrete upgrade classes |
 | **Languages** | 🇬🇧 English · 🇩🇪 Deutsch · 🇷🇺 Русский — big buttons top-left; game-setting names stay in the game's own wording |
 | **Design** | Black & white, animated glow background, Orbitron + Rajdhani fonts, embedded STS logo icon |
 
