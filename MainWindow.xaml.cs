@@ -706,6 +706,10 @@ public partial class MainWindow : Window
             "Basierend auf der Hardware, die du im Setup gewählt hast. Prüfe vor dem Kauf Sockel/Board/RAM-Kompatibilität — Preise und Modelle sind Beispiele, keine Werbung.",
             "На основе железа, выбранного в настройке. Перед покупкой проверь совместимость сокета/платы/памяти — цены и модели являются примерами, а не рекламой.");
 
+        Add("☑ Select all", "☑ Alle auswählen", "☑ Выбрать все");
+        Add("☑ Deselect all", "☑ Auswahl aufheben", "☑ Снять выбор");
+        Add("🗑 Delete selected", "🗑 Ausgewählte löschen", "🗑 Удалить выбранное");
+
         Add("Your game plan", "Dein Spielplan", "Твой план по играм");
 
         // progress labels
@@ -964,12 +968,15 @@ public partial class MainWindow : Window
         UndoBtn.IsEnabled = !busy;
         BtnManualBackup.IsEnabled = !busy;
         DetectBtn.IsEnabled = !busy;
+        SelAllBtn.IsEnabled = !busy;
+        UpdateDeleteBtn();
         ApplyBtn.Content = busy
             ? L("⏳  Working… (backup first!)", "⏳  Arbeitet… (Backup zuerst!)", "⏳  Работает… (сначала бэкап!)")
             : L("⚡  APPLY TWEAKS", "⚡  TWEAKS ANWENDEN", "⚡  ПРИМЕНИТЬ ТВИКИ");
     }
 
     DateTime _progressStart = DateTime.MinValue;
+    readonly HashSet<string> _selectedBackupDirs = new(StringComparer.OrdinalIgnoreCase);
 
     void SetProgress(int pct, string label)
     {
@@ -2194,13 +2201,29 @@ public partial class MainWindow : Window
                 var b = new Border { Style = cardStyle };
                 b.Child = new TextBlock { Text = L("No backups yet. The Original Baseline and the first pre-Apply snapshot appear here automatically.", "Noch keine Sicherungen. Die Original-Baseline und der erste Pre-Apply-Snapshot erscheinen hier automatisch.", "Бэкапов пока нет. Оригинальный baseline и первый снимок перед применением появятся здесь автоматически."), Foreground = new SolidColorBrush(Color.FromRgb(0x9B, 0x9B, 0xA8)), FontSize = 14, TextWrapping = TextWrapping.Wrap };
                 BackupList.Children.Add(b);
+                UpdateDeleteBtn();
                 return;
             }
+            _selectedBackupDirs.IntersectWith(backups.Select(b => b.Dir));
             foreach (var (dir, data) in backups)
             {
                 bool isBaseline = data.Kind == "Baseline";
                 var sp = new StackPanel();
                 var head = new StackPanel { Orientation = Orientation.Horizontal };
+                if (!isBaseline)
+                {
+                    var selCb = new CheckBox
+                    {
+                        Style = (Style)FindResource("ToggleSwitch"),
+                        IsChecked = _selectedBackupDirs.Contains(dir),
+                        Tag = dir,
+                        Margin = new Thickness(0, 0, 10, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
+                    selCb.Checked += BackupSelect_Changed;
+                    selCb.Unchecked += BackupSelect_Changed;
+                    head.Children.Add(selCb);
+                }
                 head.Children.Add(new TextBlock { Text = isBaseline ? "🛡  " : "📦  ", FontSize = 16 });
                 head.Children.Add(new TextBlock { Text = data.Label, FontSize = 16, FontWeight = FontWeights.Bold, Foreground = Brushes.White });
                 var badge = new Border
@@ -2255,8 +2278,72 @@ public partial class MainWindow : Window
                 if (isBaseline) card.BorderBrush = new SolidColorBrush(Color.FromRgb(0x73, 0x73, 0x73));
                 BackupList.Children.Add(card);
             }
+            UpdateDeleteBtn();
         }
         catch { }
+    }
+
+    void UpdateDeleteBtn()
+    {
+        try
+        {
+            int n = _selectedBackupDirs.Count(d => Directory.Exists(d));
+            DeleteSelectedBtn.IsEnabled = n > 0 && !_busy;
+            DeleteSelectedBtn.Content = n == 0
+                ? L("🗑 Delete selected", "🗑 Ausgewählte löschen", "🗑 Удалить выбранное")
+                : L($"🗑 Delete selected ({n})", $"🗑 Ausgewählte löschen ({n})", $"🗑 Удалить выбранное ({n})");
+
+            var selectable = ListBackups().Where(b => b.Data.Kind != "Baseline").Select(b => b.Dir).ToList();
+            bool allSelected = selectable.Count > 0 && selectable.All(d => _selectedBackupDirs.Contains(d));
+            SelAllBtn.Content = allSelected
+                ? L("☑ Deselect all", "☑ Auswahl aufheben", "☑ Снять выбор")
+                : L("☑ Select all", "☑ Alle auswählen", "☑ Выбрать все");
+        }
+        catch { }
+    }
+
+    void BackupSelect_Changed(object sender, RoutedEventArgs e)
+    {
+        if (sender is CheckBox cb && cb.Tag is string dir)
+        {
+            if (cb.IsChecked == true) _selectedBackupDirs.Add(dir);
+            else _selectedBackupDirs.Remove(dir);
+            UpdateDeleteBtn();
+        }
+    }
+
+    void SelectAllBackups_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var selectable = ListBackups().Where(b => b.Data.Kind != "Baseline").Select(b => b.Dir).ToList();
+        bool allSelected = selectable.Count > 0 && selectable.All(d => _selectedBackupDirs.Contains(d));
+        _selectedBackupDirs.Clear();
+        if (!allSelected)
+        {
+            foreach (var d in selectable) _selectedBackupDirs.Add(d);
+        }
+        RenderBackups();
+    }
+
+    void DeleteSelected_Click(object sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var dirs = _selectedBackupDirs.Where(d => Directory.Exists(d)).ToList();
+        if (dirs.Count == 0) return;
+        var msg = L($"Delete {dirs.Count} backup(s)?\n\nThe Original Baseline is always kept. This cannot be undone.",
+            $"{dirs.Count} Sicherung(en) löschen?\n\nDie Original-Baseline bleibt immer erhalten. Das kann nicht rückgängig gemacht werden.",
+            $"Удалить {dirs.Count} бэкап(ов)?\n\nОригинальный baseline всегда сохраняется. Это нельзя отменить.");
+        if (MessageBox.Show(msg, "STS Tuner", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+
+        int ok = 0;
+        foreach (var dir in dirs)
+        {
+            try { Directory.Delete(dir, true); ok++; }
+            catch (Exception ex) { Log($"Delete failed for {Path.GetFileName(dir)}: {ex.Message}"); }
+        }
+        _selectedBackupDirs.Clear();
+        RenderBackups();
+        Log($"Deleted {ok} backup(s) (Baseline kept).");
     }
 
     async void ManualBackup_Click(object sender, RoutedEventArgs e)

@@ -535,6 +535,8 @@
                                 <Button x:Name="BtnManualBackup" Content="🛡  Create snapshot now" Style="{StaticResource PrimaryButton}" Click="ManualBackup_Click"/>
                                 <Button Content="⟳  Refresh list" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="RefreshBackups_Click"/>
                                 <Button Content="⤓  Export Emergency Undo" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="ExportEmergency_Click"/>
+                                <Button x:Name="SelAllBtn" Content="☑ Select all" Style="{StaticResource GhostButton}" Margin="12,0,0,0" Click="SelectAllBackups_Click"/>
+                                <Button x:Name="DeleteSelectedBtn" Content="🗑 Delete selected" Style="{StaticResource PrimaryButton}" Padding="16,10" Margin="12,0,0,0" Click="DeleteSelected_Click" IsEnabled="False"/>
                             </StackPanel>
                             <TextBlock Text="Emergency Undo exports a standalone script + registry pack to your Desktop — it works even if this app won't open. Snapshots live in C:\ProgramData\STS Tuner\Backups and are settings snapshots (plus a real Windows restore point is made before every Apply)." Style="{StaticResource SmallMuted}" Margin="0,12,0,0"/>
                         </StackPanel>
