@@ -222,6 +222,44 @@ public partial class MainWindow : Window
     bool _cpuTitleSet;
     bool _gpuTitleSet;
 
+    // CPU sensor fallbacks (when LHM SMU/MSR reads unavailable):
+    IntPtr _pdhQuery;
+    IntPtr _pdhCounter;
+    bool _pdhReady;
+    int _baseClockMhz;
+    float? _mbTempC;
+
+    [System.Runtime.InteropServices.DllImport("pdh.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int PdhOpenQueryW(string? dataSource, IntPtr reserved, out IntPtr query);
+    [System.Runtime.InteropServices.DllImport("pdh.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    static extern int PdhAddEnglishCounterW(IntPtr query, string path, IntPtr reserved, out IntPtr counter);
+    [System.Runtime.InteropServices.DllImport("pdh.dll")]
+    static extern int PdhCollectQueryData(IntPtr query);
+    [System.Runtime.InteropServices.DllImport("pdh.dll")]
+    static extern int PdhGetFormattedCounterValue(IntPtr counter, uint format, out ulong type, out PdhFmtVal value);
+    [System.Runtime.InteropServices.DllImport("pdh.dll")]
+    static extern int PdhCloseQuery(IntPtr query);
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Explicit, Size = 16)]
+    struct PdhFmtVal
+    {
+        [System.Runtime.InteropServices.FieldOffset(0)] public int CStatus;
+        [System.Runtime.InteropServices.FieldOffset(8)] public double DoubleValue;
+    }
+
+    float? GetFallbackClockMHz()
+    {
+        if (!_pdhReady || _baseClockMhz <= 0) return null;
+        try
+        {
+            if (PdhCollectQueryData(_pdhQuery) != 0) return null;
+            int err = PdhGetFormattedCounterValue(_pdhCounter, 0x200, out ulong _, out PdhFmtVal val);
+            if (err != 0 || val.CStatus != 0 || val.DoubleValue <= 0) return null;
+            return (float)(_baseClockMhz * val.DoubleValue / 100.0);
+        }
+        catch { return null; }
+    }
+
     void StartSensorSystems()
     {
         _sensorTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -232,6 +270,34 @@ public partial class MainWindow : Window
     }
 
     void OnRenderFrame(object? sender, EventArgs e) => _renderFrames++;
+
+    void InitCpuFallbacks()
+    {
+        try
+        {
+            using var searcher = new System.Management.ManagementObjectSearcher("SELECT MaxClockSpeed FROM Win32_Processor");
+            foreach (System.Management.ManagementBaseObject mo in searcher.Get())
+            {
+                _baseClockMhz = Convert.ToInt32(mo["MaxClockSpeed"]);
+                break;
+            }
+        }
+        catch { }
+
+        // Note: no WMI ACPI-thermal-zone fallback — on desktops that reports ambient/chipset
+        // zones (e.g. 17 °C), not CPU die temperature, which would be misleading.
+
+        try
+        {
+            if (PdhOpenQueryW(null, IntPtr.Zero, out _pdhQuery) == 0 &&
+                PdhAddEnglishCounterW(_pdhQuery, @"\Processor Information(_Total)\% Processor Performance", IntPtr.Zero, out _pdhCounter) == 0)
+            {
+                PdhCollectQueryData(_pdhQuery);
+                _pdhReady = true;
+            }
+        }
+        catch { }
+    }
 
     async Task InitSensorsAsync()
     {
@@ -244,12 +310,13 @@ public partial class MainWindow : Window
                     IsCpuEnabled = true,
                     IsGpuEnabled = true,
                     IsMemoryEnabled = true,
-                    IsMotherboardEnabled = false,
+                    IsMotherboardEnabled = true,
                     IsControllerEnabled = false,
                     IsNetworkEnabled = false,
                     IsStorageEnabled = false
                 };
                 _computer.Open();
+                InitCpuFallbacks();
             });
             TxtMonitorStatus.Text = L("● Live (updates every 1s)", "● Live (aktualisiert jede 1s)", "● Live (обновление каждую 1с)");
             TxtMonitorStatus.Foreground = new SolidColorBrush(Color.FromRgb(0x2B, 0xD5, 0x76));
@@ -289,17 +356,22 @@ public partial class MainWindow : Window
         if (_computer == null) return;
         try
         {
+            bool cpuTempOk = false;
             foreach (var hw in _computer.Hardware)
             {
                 hw.Update();
                 if (hw.HardwareType == HardwareType.Cpu)
                 {
                     if (!_cpuTitleSet) { CpuCardTitle.Text = hw.Name; _cpuTitleSet = true; }
-                    var temp = SensorVal(hw, SensorType.Temperature, "Package") ?? SensorVal(hw, SensorType.Temperature, "Tctl") ?? SensorVal(hw, SensorType.Temperature);
-                    CpuTempVal.Text = FmtTemp(temp);
-                    if (temp.HasValue) CpuTempBar.Value = Math.Min(110, temp.Value);
+                    var tempLhm = SensorVal(hw, SensorType.Temperature, "Package") ?? SensorVal(hw, SensorType.Temperature, "Tctl") ?? SensorVal(hw, SensorType.Temperature);
+                    float? shownTemp = tempLhm.HasValue && tempLhm.Value > 0 ? tempLhm : _mbTempC;
+                    cpuTempOk = shownTemp.HasValue && shownTemp.Value > 0;
+                    CpuTempVal.Text = FmtTemp(shownTemp);
+                    if (shownTemp.HasValue && shownTemp.Value > 0) CpuTempBar.Value = Math.Min(110, shownTemp.Value);
                     CpuLoadVal.Text = FmtPct(SensorVal(hw, SensorType.Load, "CPU Total") ?? SensorVal(hw, SensorType.Load));
-                    CpuClockVal.Text = FmtClock(SensorVal(hw, SensorType.Clock));
+                    var clockLhm = SensorVal(hw, SensorType.Clock);
+                    float? shownClock = clockLhm.HasValue && clockLhm.Value > 0 ? clockLhm : GetFallbackClockMHz();
+                    CpuClockVal.Text = FmtClock(shownClock);
                     CpuPowerVal.Text = FmtW(SensorVal(hw, SensorType.Power, "Package") ?? SensorVal(hw, SensorType.Power));
                 }
                 else if (hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuIntel)
@@ -319,12 +391,25 @@ public partial class MainWindow : Window
                         : "—";
                     GpuPowerVal.Text = FmtW(SensorVal(hw, SensorType.Power, "GPU Package", "Package") ?? SensorVal(hw, SensorType.Power));
                 }
+                else if (hw.HardwareType == HardwareType.Motherboard)
+                {
+                    var mt = SensorVal(hw, SensorType.Temperature, "CPU");
+                    if (mt.HasValue && mt.Value > 0) _mbTempC = mt;
+                }
                 else if (hw.HardwareType == HardwareType.Memory && hw.Name == "Total Memory")
                 {
                     var load = SensorVal(hw, SensorType.Load, "Memory");
                     var used = SensorVal(hw, SensorType.Data, "Used Memory");
                     RamVal.Text = load.HasValue ? $"{load.Value:0}%" + (used.HasValue ? $" ({used.Value:0.0} GB)" : "") : "—";
                 }
+            }
+
+            TxtCpuSensorNote.Visibility = cpuTempOk ? Visibility.Collapsed : Visibility.Visible;
+            if (!cpuTempOk)
+            {
+                TxtCpuSensorNote.Text = L("CPU temperature/clock unavailable on this system — the sensor driver is likely blocked by Windows Memory Integrity (core isolation). Use the AMD/NVIDIA overlay or HWiNFO for CPU temp.",
+                    "CPU-Temperatur/Takt auf diesem System nicht verfügbar — der Sensor-Treiber wird vermutlich von der Windows-Speicherintegrität (Kernisolierung) blockiert. Nutze das AMD/NVIDIA-Overlay oder HWiNFO für die CPU-Temperatur.",
+                    "Температура/частота CPU на этой системе недоступна — драйвер датчиков, вероятно, заблокирован целостностью памяти Windows (изоляцией ядра). Для температуры CPU используй оверлей AMD/NVIDIA или HWiNFO.");
             }
 
             var now = DateTime.Now;
@@ -342,6 +427,7 @@ public partial class MainWindow : Window
     void Window_Closed(object sender, EventArgs e)
     {
         try { _sensorTimer?.Stop(); } catch { }
+        try { if (_pdhReady) PdhCloseQuery(_pdhQuery); } catch { }
         try { CompositionTarget.Rendering -= OnRenderFrame; } catch { }
         try { _computer?.Close(); } catch { }
     }
@@ -1306,12 +1392,20 @@ public partial class MainWindow : Window
         {
             var script =
                 "$cpu=((Get-CimInstance Win32_Processor | Select-Object -First 1).Name).Trim();" +
-                "$vc=Get-CimInstance Win32_VideoController | Select-Object -First 1;" +
-                "$gpu=$vc.Name;" +
+                "$vcs=@(Get-CimInstance Win32_VideoController);" +
+                "$bad=@('parsec','virtual','indirect','remote','basic display');" +
+                "$phys=@($vcs | Where-Object { $n=$_.Name; $isBad=$false; foreach($b in $bad){ if($n -like \"*$b*\"){$isBad=$true} }; -not $isBad });" +
+                "if($phys.Count -eq 0){ $phys=$vcs };" +
+                "$vc=$phys | Sort-Object { [uint64]$_.AdapterRAM } -Descending | Select-Object -First 1;" +
+                "if(-not $vc -and $vcs.Count -gt 0){ $vc=$vcs[0] };" +
+                "$gpu=if($vc){$vc.Name}else{''};" +
                 "$cs=Get-CimInstance Win32_ComputerSystem;" +
                 "$ramGB=[math]::Round($cs.TotalPhysicalMemory/1GB);" +
                 "$mem=Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1;" +
-                "\"CPU=$cpu\"; \"GPU=$gpu\"; \"RAMGB=$ramGB\"; \"RAMSPEED=$($mem.ConfiguredClockSpeed)\"; \"MON=$($vc.CurrentHorizontalResolution)x$($vc.CurrentVerticalResolution) $($vc.CurrentRefreshRate)Hz\"";
+                "$monVc=$vcs | Where-Object { $_.CurrentHorizontalResolution } | Sort-Object { [int64]$_.CurrentHorizontalResolution * [int64]$_.CurrentRefreshRate } -Descending | Select-Object -First 1;" +
+                "if(-not $monVc){ $monVc=$vc };" +
+                "$mon=''; if($monVc -and $monVc.CurrentHorizontalResolution){ $mon=\"$($monVc.CurrentHorizontalResolution)x$($monVc.CurrentVerticalResolution) $($monVc.CurrentRefreshRate)Hz\" };" +
+                "\"CPU=$cpu\"; \"GPU=$gpu\"; \"RAMGB=$ramGB\"; \"RAMSPEED=$($mem.ConfiguredClockSpeed)\"; \"MON=$mon\"";
             return RunPowerShell(script);
         });
 
@@ -1328,14 +1422,14 @@ public partial class MainWindow : Window
 
         bool ok = false;
         if (!string.IsNullOrWhiteSpace(cpu)) { SetComboText(CpuCombo, CleanName(cpu)); ok = true; }
-        if (!string.IsNullOrWhiteSpace(gpu)) { SetComboText(GpuCombo, CleanName(gpu)); ok = true; }
+        if (!string.IsNullOrWhiteSpace(gpu) && !IsVirtualAdapter(gpu)) { SetComboText(GpuCombo, CleanName(gpu).Replace("GeForce ", "")); ok = true; }
         if (ramGb > 0)
         {
             var kind = ramSpeed >= 4800 ? "DDR5" : "DDR4";
             SetComboText(RamCombo, $"{ramGb}GB {kind}-{ramSpeed}");
             ok = true;
         }
-        if (!string.IsNullOrWhiteSpace(mon)) { SetComboText(MonitorCombo, mon); ok = true; }
+        if (!string.IsNullOrWhiteSpace(mon) && char.IsDigit(mon[0])) { SetComboText(MonitorCombo, mon); ok = true; }
 
         _detected = ok;
         TxtDetectStatus.Text = ok
@@ -1345,6 +1439,12 @@ public partial class MainWindow : Window
                : "Auto-detect returned nothing (WMI issue). Manual dropdowns still work.");
         UpdateEstimator();
         RenderGamesPlan();
+    }
+
+    static bool IsVirtualAdapter(string name)
+    {
+        var l = name.ToLowerInvariant();
+        return l.Contains("parsec") || l.Contains("virtual") || l.Contains("indirect") || l.Contains("remote") || l.Contains("basic display");
     }
 
     static string CleanName(string s)
@@ -1437,6 +1537,7 @@ public partial class MainWindow : Window
     static int EstimateGpuWatts(string t)
     {
         t = t.ToLowerInvariant();
+        if (t.Contains("uhd graphics") || t.Contains("iris") || t.Contains("integrated")) return 15;
         if (t.Contains("5090")) return 575;
         if (t.Contains("5080")) return 360;
         if (t.Contains("5070 ti")) return 300;
@@ -1505,7 +1606,7 @@ public partial class MainWindow : Window
         if (t.Contains("7800 xt") || t.Contains("7900 xt") || t.Contains("7900 gre") || t.Contains("7700 xt") || t.Contains("9070") || t.Contains("4070") || t.Contains("6800") || t.Contains("5070") || t.Contains("3080") || t.Contains("2080 ti")) return 4;
         if (t.Contains("6750") || t.Contains("6700") || t.Contains("3070") || t.Contains("4060 ti") || t.Contains("5060 ti") || t.Contains("b580") || t.Contains("2080") || t.Contains("2070") || t.Contains("1080 ti") || t.Contains("5700 xt") || t.Contains("vega 64") || t.Contains("7600 xt")) return 3;
         if (t.Contains("6650") || t.Contains("6600") || t.Contains("3060") || t.Contains("5060") || t.Contains("2060") || t.Contains("1660 ti") || t.Contains("1070") || t.Contains("5600 xt") || t.Contains("vega 56") || t.Contains("7600")) return 2;
-        if (t.Contains("1660") || t.Contains("1650") || t.Contains("6500") || t.Contains("1060") || t.Contains("5500 xt") || t.Contains("580")) return 1;
+        if (t.Contains("1660") || t.Contains("1650") || t.Contains("6500") || t.Contains("1060") || t.Contains("5500 xt") || t.Contains("580") || t.Contains("uhd graphics") || t.Contains("iris")) return 1;
         return 3;
     }
 
