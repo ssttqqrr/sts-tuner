@@ -368,11 +368,28 @@ public partial class MainWindow : Window
                     cpuTempOk = shownTemp.HasValue && shownTemp.Value > 0;
                     CpuTempVal.Text = FmtTemp(shownTemp);
                     if (shownTemp.HasValue && shownTemp.Value > 0) CpuTempBar.Value = Math.Min(110, shownTemp.Value);
-                    CpuLoadVal.Text = FmtPct(SensorVal(hw, SensorType.Load, "CPU Total") ?? SensorVal(hw, SensorType.Load));
+                    var loadV = SensorVal(hw, SensorType.Load, "CPU Total") ?? SensorVal(hw, SensorType.Load);
+                    CpuLoadVal.Text = FmtPct(loadV);
                     var clockLhm = SensorVal(hw, SensorType.Clock);
                     float? shownClock = clockLhm.HasValue && clockLhm.Value > 0 ? clockLhm : GetFallbackClockMHz();
                     CpuClockVal.Text = FmtClock(shownClock);
-                    CpuPowerVal.Text = FmtW(SensorVal(hw, SensorType.Power, "Package") ?? SensorVal(hw, SensorType.Power));
+                    var powerLhm = SensorVal(hw, SensorType.Power, "Package") ?? SensorVal(hw, SensorType.Power);
+                    if (powerLhm.HasValue && powerLhm.Value > 0)
+                    {
+                        CpuPowerVal.Text = FmtW(powerLhm);
+                    }
+                    else if (loadV.HasValue)
+                    {
+                        // No readable package-power sensor (SMU/MSR driver blocked):
+                        // estimate from load x CPU TDP class. Marked with ~, never presented as measured.
+                        double tdpEst = EstimateCpuWatts(ComboText(CpuCombo));
+                        double est = 8 + (loadV.Value / 100.0) * (tdpEst * 0.95);
+                        CpuPowerVal.Text = $"~{est:0} W";
+                    }
+                    else
+                    {
+                        CpuPowerVal.Text = "—";
+                    }
                 }
                 else if (hw.HardwareType == HardwareType.GpuAmd || hw.HardwareType == HardwareType.GpuNvidia || hw.HardwareType == HardwareType.GpuIntel)
                 {
@@ -407,9 +424,9 @@ public partial class MainWindow : Window
             TxtCpuSensorNote.Visibility = cpuTempOk ? Visibility.Collapsed : Visibility.Visible;
             if (!cpuTempOk)
             {
-                TxtCpuSensorNote.Text = L("CPU temperature/clock unavailable on this system — the sensor driver is likely blocked by Windows Memory Integrity (core isolation). Use the AMD/NVIDIA overlay or HWiNFO for CPU temp.",
-                    "CPU-Temperatur/Takt auf diesem System nicht verfügbar — der Sensor-Treiber wird vermutlich von der Windows-Speicherintegrität (Kernisolierung) blockiert. Nutze das AMD/NVIDIA-Overlay oder HWiNFO für die CPU-Temperatur.",
-                    "Температура/частота CPU на этой системе недоступна — драйвер датчиков, вероятно, заблокирован целостностью памяти Windows (изоляцией ядра). Для температуры CPU используй оверлей AMD/NVIDIA или HWiNFO.");
+                TxtCpuSensorNote.Text = L("CPU temperature unavailable on this system — the sensor driver is likely blocked by Windows Memory Integrity (core isolation). Use the AMD/NVIDIA overlay or HWiNFO for CPU temp. CPU power is estimated from load in that case.",
+                    "CPU-Temperatur auf diesem System nicht verfügbar — der Sensor-Treiber wird vermutlich von der Windows-Speicherintegrität (Kernisolierung) blockiert. Nutze das AMD/NVIDIA-Overlay oder HWiNFO für die CPU-Temperatur. Die CPU-Leistung wird in dem Fall aus der Last geschätzt.",
+                    "Температура CPU на этой системе недоступна — драйвер датчиков, вероятно, заблокирован целостностью памяти Windows (изоляцией ядра). Для температуры CPU используй оверлей AMD/NVIDIA или HWiNFO. В этом случае мощность CPU оценивается по нагрузке.");
             }
 
             var now = DateTime.Now;
