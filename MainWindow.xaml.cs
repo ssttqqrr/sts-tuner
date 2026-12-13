@@ -228,6 +228,7 @@ public partial class MainWindow : Window
     bool _pdhReady;
     int _baseClockMhz;
     float? _mbTempC;
+    bool _hvciEnabled;
 
     [System.Runtime.InteropServices.DllImport("pdh.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     static extern int PdhOpenQueryW(string? dataSource, IntPtr reserved, out IntPtr query);
@@ -273,6 +274,14 @@ public partial class MainWindow : Window
 
     void InitCpuFallbacks()
     {
+        // Is Windows Memory Integrity (HVCI) on? It blocks sensor kernel drivers.
+        try
+        {
+            using var key = Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\DeviceGuard\Scenarios\HypervisorEnforcedCodeIntegrity");
+            if (key?.GetValue("Enabled") is int hvci) _hvciEnabled = hvci != 0;
+        }
+        catch { }
+
         try
         {
             using var searcher = new System.Management.ManagementObjectSearcher("SELECT MaxClockSpeed FROM Win32_Processor");
@@ -424,9 +433,13 @@ public partial class MainWindow : Window
             TxtCpuSensorNote.Visibility = cpuTempOk ? Visibility.Collapsed : Visibility.Visible;
             if (!cpuTempOk)
             {
-                TxtCpuSensorNote.Text = L("CPU temperature unavailable on this system — the sensor driver is likely blocked by Windows Memory Integrity (core isolation). Use the AMD/NVIDIA overlay or HWiNFO for CPU temp. CPU power is estimated from load in that case.",
-                    "CPU-Temperatur auf diesem System nicht verfügbar — der Sensor-Treiber wird vermutlich von der Windows-Speicherintegrität (Kernisolierung) blockiert. Nutze das AMD/NVIDIA-Overlay oder HWiNFO für die CPU-Temperatur. Die CPU-Leistung wird in dem Fall aus der Last geschätzt.",
-                    "Температура CPU на этой системе недоступна — драйвер датчиков, вероятно, заблокирован целостностью памяти Windows (изоляцией ядра). Для температуры CPU используй оверлей AMD/NVIDIA или HWiNFO. В этом случае мощность CPU оценивается по нагрузке.");
+                TxtCpuSensorNote.Text = _hvciEnabled
+                    ? L("CPU temperature unavailable: Windows Memory Integrity (core isolation) is ON and blocks the hardware sensor driver. You can turn it off in Windows Security → Device security → Core isolation (reduces security), or use the AMD/NVIDIA overlay or HWiNFO for CPU temp. CPU power is estimated from load in that case.",
+                        "CPU-Temperatur nicht verfügbar: Die Windows-Speicherintegrität (Kernisolierung) ist AN und blockiert den Hardware-Sensor-Treiber. Du kannst sie in Windows-Sicherheit → Gerätesicherheit → Kernisolierung ausschalten (reduziert die Sicherheit) oder das AMD/NVIDIA-Overlay bzw. HWiNFO für die CPU-Temperatur nutzen. Die CPU-Leistung wird in dem Fall aus der Last geschätzt.",
+                        "Температура CPU недоступна: целостность памяти Windows (изоляция ядра) ВКЛ и блокирует драйвер датчиков. Можно выключить в Безопасность Windows → Безопасность устройств → Изоляция ядра (снижает защиту) или использовать оверлей AMD/NVIDIA или HWiNFO для температуры CPU. В этом случае мощность CPU оценивается по нагрузке.")
+                    : L("CPU temperature unavailable on this system — the sensor driver/SMU returns no readings on this board/BIOS. Use the AMD/NVIDIA overlay or HWiNFO for CPU temp. CPU power is estimated from load in that case.",
+                        "CPU-Temperatur auf diesem System nicht verfügbar — der Sensor-Treiber/die SMU liefert auf diesem Board/BIOS keine Werte. Nutze das AMD/NVIDIA-Overlay oder HWiNFO für die CPU-Temperatur. Die CPU-Leistung wird in dem Fall aus der Last geschätzt.",
+                        "Температура CPU на этой системе недоступна — драйвер датчиков/SMU на этой плате/BIOS не отдаёт показания. Для температуры CPU используй оверлей AMD/NVIDIA или HWiNFO. В этом случае мощность CPU оценивается по нагрузке.");
             }
 
             var now = DateTime.Now;
