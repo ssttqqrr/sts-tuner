@@ -2,6 +2,7 @@
 bin/
 obj/
 publish/
+installer/Output/
 
 # Test screenshots / scratch files (may show the maintainer's desktop)
 screenshot-*.png

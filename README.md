@@ -55,8 +55,8 @@ Black-and-white animated GUI · PSU safety mode · AMD + NVIDIA guides · 32 gam
 
 > 🔒 **This is a private repository.** You need to be signed in to GitHub with access to this repo to download releases.
 
-1. **Download** `STS Tuner.exe` from the [v1.0.0 release](releases/tag/v1.0.0) (right side of this page → Releases).
-2. **Run it** and accept the Windows UAC prompt (the app needs Administrator rights for registry/power/service changes).
+1. **Download** from the [latest release](releases/latest) (right side of this page → Releases): either **`STS-Tuner-Setup-*.exe`** (recommended installer: wizard in EN/DE/RU, Start Menu + optional Desktop shortcut, proper uninstall entry) or the portable **`STS Tuner.exe`** (same app, no installation — run from anywhere).
+2. **Run it** and accept the Windows UAC prompt (the app needs Administrator rights for registry/power/service changes). The installer itself also asks for admin to install into `Program Files`.
 3. **SmartScreen warning?** The exe is unsigned, so Windows may show *"Windows protected your PC"* → click **More info → Run anyway**. This is expected for unsigned tools.
 4. Click **Detect my PC**, confirm your **PSU** (wattage + quality) — the app can't detect it.
 5. Pick your **games**, then go to **Tweaks** and click **Apply Tweaks**.
@@ -64,6 +64,8 @@ Black-and-white animated GUI · PSU safety mode · AMD + NVIDIA guides · 32 gam
 7. **Reboot once** when asked (activates HAGS), then launch your game.
 
 That's it. Everything can be undone in one click from the **Backups** page.
+
+**Uninstall:** If you used the installer, uninstall via *Windows Settings → Apps → STS Tuner* (removes the app and shortcuts; your backups/settings in `C:\ProgramData\STS Tuner` are kept so a reinstall can restore them — delete that folder manually if you want them gone too). The portable exe needs no uninstall — just delete the file.
 
 ---
 
@@ -115,6 +117,9 @@ Snapshots live in `C:\ProgramData\STS Tuner\Backups`. They are *settings* snapsh
 ---
 
 ## ❓ FAQ
+
+**Installer or portable exe?**
+The installer (built with Inno Setup, ~49 MB) installs to `Program Files`, adds Start Menu/Desktop shortcuts and a proper uninstall entry. The portable exe (160 MB, self-contained .NET) is the identical app with no installation. Backups/settings live in the same `C:\ProgramData\STS Tuner` folder either way.
 
 **Windows SmartScreen / antivirus warns about the exe?**
 The release exe is unsigned and requests admin rights while editing registry/services — both are classic false-positive triggers. The full source is in this repo; build it yourself (below) if you prefer.
